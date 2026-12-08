@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+bin/
+models/
+.env
+*.bat
+*.db
+*.log
+*.session*
+.git/

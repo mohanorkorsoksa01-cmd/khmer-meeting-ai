@@ -1,0 +1,17 @@
+{
+  "name": "របាយការណ៍កិច្ចប្រជុំ AI (Unlimited Pro)",
+  "short_name": "Meeting AI",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09172e",
+  "theme_color": "#0d2140",
+  "lang": "km",
+  "icons": [
+    {
+      "src": "/static/icons/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

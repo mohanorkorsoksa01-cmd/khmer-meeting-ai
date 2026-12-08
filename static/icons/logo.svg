@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f294a"/>
+      <stop offset="55%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#4f46e5"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="14" y1="12" x2="50" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="50%" stop-color="#eab308"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bgGrad)"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" stroke="url(#goldGrad)" stroke-opacity="0.45" stroke-width="1.5"/>
+  <!-- Modern AI Audio Waveform + Mic Core -->
+  <rect x="28" y="15" width="8" height="20" rx="4" fill="url(#goldGrad)"/>
+  <path d="M21 28C21 34.075 25.925 39 32 39C38.075 39 43 34.075 43 28" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+  <path d="M32 39V47M25 47H39" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+  <!-- Side Smart Sound Waves -->
+  <path d="M14 24V32" stroke="#fde68a" stroke-width="2.6" stroke-linecap="round" stroke-opacity="0.85"/>
+  <path d="M50 24V32" stroke="#fde68a" stroke-width="2.6" stroke-linecap="round" stroke-opacity="0.85"/>
+  <!-- AI Sparkle -->
+  <path d="M47 11L48.3 14.2L51.5 15.5L48.3 16.8L47 20L45.7 16.8L42.5 15.5L45.7 14.2L47 11Z" fill="#fde68a"/>
+</svg>

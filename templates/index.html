@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0d2140" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="icon" type="image/svg+xml" href="/static/icons/logo.svg" />
+  <link rel="apple-touch-icon" href="/static/icons/logo.svg" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <title>របាយការណ៍កិច្ចប្រជុំ AI — Khmer Smart Meeting Pro (Unlimited ∞)</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=pro5" />
+  <script src="/static/js/lucide.min.js"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+</head>
+<body>
+
+<!-- Royal Cambodian Security Lock Screen -->
+<div id="authLockOverlay" class="lock-overlay">
+  <div class="lock-card">
+    <div class="lock-icon"><i data-lucide="shield-check" class="ic-xl"></i></div>
+    <h2 class="font-muol" style="color:var(--navy);font-size:17px;margin:0 0 6px;">របាយការណ៍កិច្ចប្រជុំ AI</h2>
+    <p style="font-size:12.8px;color:var(--muted);margin:0 0 18px;">
+      កម្មវិធីត្រូវបានការពារដោយពាក្យសម្ងាត់។ សូមបញ្ចូលពាក្យសម្ងាត់ដើម្បីដោះសោ និងចូលប្រើប្រាស់!
+    </p>
+    <div style="position:relative;margin-bottom:12px;">
+      <input id="loginPasswordInput" type="password" class="input" placeholder="បញ្ចូលពាក្យសម្ងាត់..." style="padding-right:44px;font-size:14px;" onkeydown="if(event.key==='Enter') submitLogin()" autofocus />
+      <button type="button" onclick="toggleLoginEye()" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);border:none;background:transparent;cursor:pointer;color:var(--muted);display:flex;align-items:center;">
+        <i data-lucide="eye" class="ic"></i>
+      </button>
+    </div>
+    <button id="btnUnlockApp" class="btn btn-primary btn-lg" style="width:100%;" onclick="submitLogin()">
+      <i data-lucide="unlock" class="ic"></i> ដោះសោ ចូលប្រើប្រាស់កម្មវិធី
+    </button>
+    <div id="loginErrorMsg" class="lock-error"></div>
+  </div>
+</div>
+
+<!-- Mobile Top Header -->
+<header class="mobile-topbar">
+  <div style="display:flex;align-items:center;gap:9px;">
+    <img src="/static/icons/logo.svg" alt="Logo" style="width:30px;height:30px;border-radius:8px;" />
+    <span class="font-muol" style="font-size:13px;">របាយការណ៍កិច្ចប្រជុំ AI</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:6px;">
+    <button class="btn btn-glass btn-sm" onclick="switchView('devices')" title="ទូរសព្ទ"><i data-lucide="smartphone" class="ic-sm"></i></button>
+    <button class="btn btn-glass btn-sm" onclick="logoutApp()" title="ចាក់សោ"><i data-lucide="lock" class="ic-sm"></i></button>
+  </div>
+</header>
+
+<div class="app-shell">
+  <!-- Desktop / Laptop Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo"><img src="/static/icons/logo.svg" alt="Meeting AI Logo" /></div>
+      <div>
+        <div class="brand-title">របាយការណ៍កិច្ចប្រជុំ AI</div>
+        <div class="brand-sub">Khmer Pro • Unlimited ∞ • Bot</div>
+      </div>
+    </div>
+
+    <nav class="nav-list">
+      <button class="nav-btn active" data-view="live" onclick="switchView('live')">
+        <span class="nav-icon"><i data-lucide="mic" class="ic"></i></span> ថតសម្លេងផ្ទាល់ (មិនកំណត់ម៉ោង)
+      </button>
+      <button class="nav-btn" data-view="upload" onclick="switchView('upload')">
+        <span class="nav-icon"><i data-lucide="upload-cloud" class="ic"></i></span> បញ្ចូលសម្លេង (មិនកំណត់ម៉ោង)
+      </button>
+      <button class="nav-btn" data-view="studio" onclick="switchView('studio')">
+        <span class="nav-icon"><i data-lucide="sliders" class="ic"></i></span> ឃ្លាំងសម្លេង &amp; កាត់ត Studio
+      </button>
+      <button class="nav-btn" data-view="library" onclick="switchView('library')">
+        <span class="nav-icon"><i data-lucide="folder-open" class="ic"></i></span> បណ្ណាល័យរបាយការណ៍
+      </button>
+      <button class="nav-btn" data-view="chat" onclick="switchView('chat')">
+        <span class="nav-icon"><i data-lucide="sparkles" class="ic"></i></span> សួរឆ្លើយ AI (គ្រប់កិច្ចប្រជុំ)
+      </button>
+      <button class="nav-btn" data-view="glossary" onclick="switchView('glossary')">
+        <span class="nav-icon"><i data-lucide="book-open-text" class="ic"></i></span> វចនានុក្រមឈ្មោះ &amp; ពាក្យ
+      </button>
+      <button class="nav-btn" data-view="devices" onclick="switchView('devices')">
+        <span class="nav-icon"><i data-lucide="smartphone" class="ic"></i></span> ទូរសព្ទ &amp; គ្រប់ឧបករណ៍
+      </button>
+      <button class="nav-btn" data-view="settings" onclick="switchView('settings')">
+        <span class="nav-icon"><i data-lucide="settings" class="ic"></i></span> ការកំណត់ &amp; Telegram Bot
+      </button>
+    </nav>
+
+    <div class="status-box">
+      <div class="status-row">
+        <span>ម៉ាស៊ីន AI</span>
+        <span class="pill pill-ok" id="stAi">កំពុងពិនិត្យ...</span>
+      </div>
+      <div class="status-row">
+        <span>Telegram Bot</span>
+        <span class="pill pill-warn" id="stTg">កំពុងពិនិត្យ...</span>
+      </div>
+      <div class="status-row">
+        <span>HTTPS ទូរសព្ទ</span>
+        <span class="pill pill-warn" id="stTunnel">កំពុងភ្ជាប់...</span>
+      </div>
+      <div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.12);">
+        <button class="btn btn-glass btn-sm" style="width:100%;" onclick="logoutApp()">
+          <i data-lucide="log-out" class="ic-sm"></i> ចាក់សោ / ចាកចេញ
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="main-content">
+
+    <!-- VIEW 1: MODERN STUDIO LIVE RECORDING (UNLIMITED HOURS ∞) -->
+    <section id="view-live" class="view active">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">
+            <span class="title-icon-badge"><i data-lucide="radio" class="ic"></i></span>
+            ថតសម្លេងផ្ទាល់ និងបកប្រែខ្មែរភ្លាមៗ
+          </h1>
+          <p class="page-desc">ចុចថតតែ ១ ដង — គាំទ្រ <strong>មិនកំណត់ចំនួនម៉ោង (Unlimited ∞)</strong> Auto-Save ការពារបាត់ទិន្នន័យ • បកប្រែអង់គ្លេស→ខ្មែរស្វ័យប្រវត្តិ</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-outline btn-sm" onclick="switchView('studio')">
+            <i data-lucide="sliders" class="ic-sm"></i> ឃ្លាំងសម្លេង &amp; កាត់ត
+          </button>
+          <button class="btn btn-gold btn-sm" onclick="createDemoReport('meeting')">
+            <i data-lucide="sparkles" class="ic-sm"></i> សាកល្បងគំរូរបាយការណ៍ ៣ កម្រិត
+          </button>
+        </div>
+      </div>
+
+      <!-- Studio Hero Card -->
+      <div class="studio-hero">
+        <div class="studio-top">
+          <div class="studio-type-pills" id="liveTypePills">
+            <button class="studio-pill selected" data-type="meeting" onclick="selectType('live', 'meeting')">
+              <i data-lucide="briefcase" class="ic-sm"></i> កិច្ចប្រជុំ
+            </button>
+            <button class="studio-pill" data-type="workshop" onclick="selectType('live', 'workshop')">
+              <i data-lucide="presentation" class="ic-sm"></i> សិក្ខាសាលា
+            </button>
+            <button class="studio-pill" data-type="training" onclick="selectType('live', 'training')">
+              <i data-lucide="graduation-cap" class="ic-sm"></i> វគ្គបណ្តុះបណ្តាល
+            </button>
+          </div>
+
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select id="liveAudioSource" class="select" style="width:auto;background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.22);font-size:12px;padding:6px 10px;" title="ជ្រើសរើសប្រភពសម្លេង (បន្ទប់ប្រជុំ ឬ Zoom/Google Meet/Teams)">
+              <option value="mic" style="color:#0f172a;">🎙️ មីក្រូហ្វូនក្នុងបន្ទប់ប្រជុំ</option>
+              <option value="online" style="color:#0f172a;">💻 ប្រជុំអនឡាញ (Zoom/Meet/Teams + Mic)</option>
+            </select>
+            <select id="liveSpeechLang" class="select" style="width:auto;background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.22);font-size:12px;padding:6px 10px;">
+              <option value="km-KH" style="color:#0f172a;">ខ្មែរ + អង់គ្លេស → បកប្រែខ្មែរ</option>
+              <option value="en-US" style="color:#0f172a;">អង់គ្លេស → បកប្រែជាខ្មែរទាំងអស់</option>
+            </select>
+            <label style="font-size:12px;display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:#fde68a;">
+              <input type="checkbox" id="chkAutoTranslate" checked /> បកប្រែអង់គ្លេស→ខ្មែរ
+            </label>
+          </div>
+        </div>
+
+        <div style="margin-bottom:10px;">
+          <input id="liveTitle" class="input" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.2);font-size:14px;" placeholder="វាយចំណងជើងកិច្ចប្រជុំ / សិក្ខាសាលា / វគ្គបណ្តុះបណ្តាល (អាចទុកទំនេរបាន)..." />
+        </div>
+
+        <div class="studio-center">
+          <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;">
+            <div id="recBadge" style="display:none;" class="rec-pulse">
+              <span class="rec-dot"></span> <span id="recBadgeText">កំពុងថតសម្លេងផ្ទាល់ (មិនកំណត់ម៉ោង ∞ • Auto-Save)</span>
+            </div>
+            <span id="micSignalPill" class="pill pill-ok" style="display:none;font-size:11.5px;">🟢 សម្លេងច្បាស់ល្អ</span>
+          </div>
+          <div class="rec-timer" id="recTimer">00:00:00</div>
+          <div style="font-size:12.5px;color:#bfdbfe;" id="recChunkStatus">
+            ត្រៀមខ្លួនរួចរាល់ • គ្មានដែនកំណត់ម៉ោង — អាចផ្អាកថតពេលសម្រាក និងបន្តថតវិញបានគ្រប់ពេល
+          </div>
+        </div>
+
+        <canvas id="waveformCanvas" width="760" height="74"></canvas>
+
+        <!-- Smean Halo Live Caption Bar -->
+        <div class="halo-caption-box">
+          <div class="halo-label" style="display:flex;align-items:center;gap:5px;">
+            <i data-lucide="captions" class="ic-sm"></i> អក្សររត់ផ្ទាល់ &amp; បកប្រែភាសាខ្មែរ (Live Bilingual Captions)
+          </div>
+          <div id="liveInterimBox" style="color:#fde68a;">កំពុងរង់ចាំសម្លេង... ចុចប៊ូតុង «ចាប់ផ្តើមថតសម្លេងផ្ទាល់» ខាងក្រោម!</div>
+        </div>
+
+        <div class="studio-controls">
+          <button class="btn btn-gold btn-lg" id="btnStartRec" onclick="startLiveRecording()">
+            <i data-lucide="mic" class="ic"></i> ចាប់ផ្តើមថតសម្លេងផ្ទាល់
+          </button>
+          <button class="btn btn-warning btn-lg" id="btnPauseRec" style="display:none;" onclick="pauseLiveRecording()" title="ផ្អាកការថតជាបណ្តោះអាសន្នពេលម៉ោងសម្រាក ឬ Coffee Break">
+            <i data-lucide="pause" class="ic"></i> ផ្អាកថត (ម៉ោងសម្រាក)
+          </button>
+          <button class="btn btn-success btn-lg" id="btnResumeRec" style="display:none;" onclick="resumeLiveRecording()" title="បន្តការថតសម្លេងឡើងវិញបន្ទាប់ពីសម្រាក">
+            <i data-lucide="play" class="ic"></i> បន្តការថតសម្លេង
+          </button>
+          <button class="btn btn-glass" id="btnPinMoment" style="display:none;" onclick="pinLiveKeyMoment()" title="កត់ចំណាំចំណុចសំខាន់ ឬសេចក្តីសម្រេចភ្លាមៗចូលរបាយការណ៍">
+            <i data-lucide="star" class="ic-sm"></i> កត់ចំណុចសំខាន់
+          </button>
+          <button class="btn btn-glass" id="btnFlushChunk" style="display:none;" onclick="flushCurrentLiveChunk()">
+            <i data-lucide="zap" class="ic-sm"></i> រក្សាទុក &amp; បំលែងឥឡូវ
+          </button>
+          <button class="btn btn-danger btn-lg" id="btnStopRec" style="display:none;" onclick="stopLiveRecording()">
+            <i data-lucide="square" class="ic"></i> បញ្ចប់ &amp; បង្កើតរបាយការណ៍ ៣ កម្រិត
+          </button>
+        </div>
+      </div>
+
+      <!-- Auto-Recovery Banner if browser refreshed mid-recording -->
+      <div id="liveRecoveryBanner" class="live-recovery-bar">
+        <span>🛡️ <strong>រកឃើញអត្ថបទថតផ្ទាល់ដែលបានរក្សាទុកស្វ័យប្រវត្តិ (<span id="liveRecoveryCount">0</span> ឃ្លា)</strong> — បងអាចបង្ហាញឡើងវិញ ឬចម្លងទុកបានភ្លាមៗ!</span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-primary btn-sm" onclick="restoreLiveBackup()">🔄 បង្ហាញឡើងវិញ</button>
+          <button class="btn btn-outline btn-sm" onclick="dismissLiveBackup()">✕ បិទ</button>
+        </div>
+      </div>
+
+      <!-- Optional Official Header Fields -->
+      <details class="meta-collapse">
+        <summary>
+          <span style="display:inline-flex;align-items:center;gap:8px;">
+            <i data-lucide="landmark" class="ic" style="color:var(--indigo);"></i>
+            ព័ត៌មានក្បាលរបាយការណ៍រដ្ឋបាលផ្លូវការ (ចុចបើកបើចង់បញ្ចូលមុន — អាចកែតាមក្រោយក៏បាន)
+          </span>
+          <i data-lucide="chevron-down" class="ic-sm" style="color:var(--muted);"></i>
+        </summary>
+        <div class="grid-3">
+          <div class="form-group"><label class="form-label">ក្រសួង / ស្ថាប័ន</label><input id="liveMinistry" class="input" /></div>
+          <div class="form-group"><label class="form-label">អង្គភាព / នាយកដ្ឋាន</label><input id="liveDept" class="input" /></div>
+          <div class="form-group"><label class="form-label">លេខឯកសារ</label><input id="liveDocNum" class="input" placeholder="ឧ. លេខ ០១២/២៦ របក" /></div>
+          <div class="form-group"><label class="form-label">អធិបតី / អ្នកដឹកនាំប្រជុំ</label><input id="liveChair" class="input" placeholder="ឧ. ឯកឧត្តម ប្រធានអង្គប្រជុំ" /></div>
+          <div class="form-group"><label class="form-label">ទីកន្លែង</label><input id="liveLocation" class="input" /></div>
+          <div class="form-group"><label class="form-label">សមាសភាពចូលរួម</label><input id="liveParticipants" class="input" placeholder="ឧ. ថ្នាក់ដឹកនាំ និងមន្ត្រី ៣០ រូប" /></div>
+        </div>
+      </details>
+
+      <!-- Live Feed + Live AI Notepad -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title" style="justify-content:space-between;flex-wrap:wrap;gap:6px;">
+            <span style="display:inline-flex;align-items:center;gap:7px;">
+              <i data-lucide="scroll-text" class="ic" style="color:var(--indigo);"></i> អត្ថបទខ្មែរ-អង់គ្លេសលោតផ្ទាល់ <span id="liveSegCount" class="pill pill-light-blue" style="font-size:11px;">0 ឃ្លា</span>
+            </span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-primary btn-sm" onclick="copyLiveTranscript()" title="ចម្លងអត្ថបទដែលលោតទាំងអស់ភ្លាមៗ">
+                <i data-lucide="copy" class="ic-sm"></i> ចម្លងអត្ថបទផ្ទាល់
+              </button>
+              <button class="btn btn-outline btn-sm" onclick="downloadLiveTranscriptTxt()" title="ទាញយកជាឯកសារ .txt">
+                <i data-lucide="download" class="ic-sm"></i> .TXT
+              </button>
+            </div>
+          </div>
+          <div class="transcript-list" id="liveTranscriptFeed" style="max-height:380px;user-select:text;-webkit-user-select:text;">
+            <div style="color:var(--muted);font-size:13px;text-align:center;padding:34px 12px;">
+              នៅពេលកំពុងថតសម្លេង អត្ថបទភាសាខ្មែរ ឬខ្មែរលាយអង់គ្លេសនឹងលោតឡើងភ្លាមៗនៅទីនេះ (ដំណើរការគ្រប់ Browser &amp; ទូរសព្ទ ដោយ Dual-Engine AI Stream រៀងរាល់ ១០ វិនាទី) — បងអាច Select ឬចុច «ចម្លងអត្ថបទផ្ទាល់» បានគ្រប់ពេលដោយមិនបាត់អក្សរឡើយ!
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><i data-lucide="notebook-pen" class="ic" style="color:var(--indigo);"></i> កំណត់ត្រាផ្ទាល់ពេលប្រជុំ (Live AI Notepad)</div>
+          <p style="font-size:12px;color:var(--muted);margin-top:-8px;">
+            បងអាចវាយកំណត់ចំណាំខ្លីៗពេលប្រជុំ — AI នឹងច្របាច់បញ្ចូលក្នុងរបាយការណ៍ទាំង ៣ កម្រិតដោយស្វ័យប្រវត្តិ!
+          </p>
+          <textarea id="liveManualNotes" class="textarea" rows="10" placeholder="វាយកំណត់ត្រាសំខាន់ៗ តួលេខ ឬការណែនាំពិសេសនៅទីនេះ..."></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: UPLOAD AUDIO/VIDEO (UNLIMITED HOURS ∞) -->
+    <section id="view-upload" class="view">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">
+            <span class="title-icon-badge"><i data-lucide="upload-cloud" class="ic"></i></span>
+            បញ្ចូលសម្លេងដែលបានថតរួច (មិនកំណត់ម៉ោង ∞)
+          </h1>
+          <p class="page-desc">គាំទ្រ MP3, WAV, M4A, OGG, WEBM, MP4 មិនកំណត់ចំនួនម៉ោង — ស្តាប់ខ្មែរ-អង់គ្លេស បកប្រែជាខ្មែរផ្លូវការ និងបង្កើតរបាយការណ៍ ៣ កម្រិត</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title"><i data-lucide="file-sliders" class="ic" style="color:var(--indigo);"></i> ១. ជ្រើសរើសប្រភេទ និងព័ត៌មានកម្មវិធី</div>
+          <div class="type-cards" id="upTypeCards">
+            <div class="type-card selected" data-type="meeting" onclick="selectType('up', 'meeting')">
+              <div class="tc-icon"><i data-lucide="briefcase" class="ic"></i></div>
+              <div class="tc-label">កិច្ចប្រជុំ</div>
+            </div>
+            <div class="type-card" data-type="workshop" onclick="selectType('up', 'workshop')">
+              <div class="tc-icon"><i data-lucide="presentation" class="ic"></i></div>
+              <div class="tc-label">សិក្ខាសាលា</div>
+            </div>
+            <div class="type-card" data-type="training" onclick="selectType('up', 'training')">
+              <div class="tc-icon"><i data-lucide="graduation-cap" class="ic"></i></div>
+              <div class="tc-label">វគ្គបណ្តុះបណ្តាល</div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">ចំណងជើង / ប្រធានបទ *</label>
+            <input id="upTitle" class="input" placeholder="ឧ. សិក្ខាសាលាផ្សព្វផ្សាយផែនការយុទ្ធសាស្ត្រ..." />
+          </div>
+          <div class="grid-2">
+            <div class="form-group"><label class="form-label">ក្រសួង / ស្ថាប័ន</label><input id="upMinistry" class="input" /></div>
+            <div class="form-group"><label class="form-label">អង្គភាព / នាយកដ្ឋាន</label><input id="upDept" class="input" /></div>
+            <div class="form-group"><label class="form-label">អធិបតី / អ្នកដឹកនាំ</label><input id="upChair" class="input" placeholder="ឧ. ឯកឧត្តម ប្រធាន..." /></div>
+            <div class="form-group"><label class="form-label">ទីកន្លែង</label><input id="upLocation" class="input" /></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">កំណត់ត្រាបន្ថែម (បើមាន)</label>
+            <textarea id="upNotes" class="textarea" rows="3" placeholder="ព័ត៌មានបន្ថែមដែលចង់ឱ្យ AI បញ្ចូលក្នុងរបាយការណ៍..."></textarea>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><i data-lucide="file-audio" class="ic" style="color:var(--indigo);"></i> ២. ជ្រើសរើសឯកសារសម្លេង ឬវីដេអូ</div>
+          <div class="dropzone" id="dropzone" onclick="document.getElementById('audioFileInput').click()">
+            <div class="dropzone-icon-ring"><i data-lucide="audio-lines" class="ic-xl"></i></div>
+            <div style="font-weight:bold;color:var(--navy);font-size:14.5px;">ចុចជ្រើសរើស ឬអូសឯកសារសម្លេងមកដាក់ទីនេះ</div>
+            <div style="font-size:12.5px;color:var(--muted);margin-top:4px;">
+              MP3, WAV, M4A, OGG, WEBM, MP4 • គាំទ្រ <strong>មិនកំណត់ចំនួនម៉ោង (Unlimited ∞)</strong>
+            </div>
+            <div id="selectedFileName" style="margin-top:12px;font-weight:bold;color:var(--indigo);"></div>
+            <input type="file" id="audioFileInput" accept="audio/*,video/*" style="display:none;" onchange="handleFilePicked(this.files[0])" />
+          </div>
+
+          <div style="margin-top:16px;">
+            <button class="btn btn-indigo btn-lg" id="btnUploadStart" onclick="uploadAndProcessAudio()" style="width:100%;">
+              <i data-lucide="rocket" class="ic"></i> បំលែងជារបាយការណ៍ ៣ កម្រិត (សង្ខេបខ្លី / សង្ខេប / ពេញលេញ)
+            </button>
+          </div>
+
+          <div id="uploadProgressBox" style="display:none;margin-top:16px;padding:14px;background:var(--surface-soft);border-radius:12px;border:1px solid var(--border);">
+            <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:bold;">
+              <span id="upStatusMsg">កំពុងផ្ទុកឯកសារ...</span>
+              <span id="upStatusPct">0%</span>
+            </div>
+            <div class="progress-wrap"><div class="progress-bar" id="upProgressBar" style="width:5%;"></div></div>
+          </div>
+
+          <div style="margin-top:20px;padding-top:14px;border-top:1px dashed var(--border);">
+            <div style="font-size:12.5px;font-weight:bold;color:var(--navy);margin-bottom:8px;">ឬបង្កើតគំរូរបាយការណ៍សាកល្បងភ្លាមៗ៖</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-outline btn-sm" onclick="createDemoReport('meeting')"><i data-lucide="briefcase" class="ic-sm"></i> គំរូកិច្ចប្រជុំ</button>
+              <button class="btn btn-outline btn-sm" onclick="createDemoReport('workshop')"><i data-lucide="presentation" class="ic-sm"></i> គំរូសិក្ខាសាលា</button>
+              <button class="btn btn-outline btn-sm" onclick="createDemoReport('training')"><i data-lucide="graduation-cap" class="ic-sm"></i> គំរូវគ្គបណ្តុះបណ្តាល</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: REPORTS LIBRARY -->
+    <section id="view-library" class="view">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">
+            <span class="title-icon-badge"><i data-lucide="folder-open" class="ic"></i></span>
+            បណ្ណាល័យរបាយការណ៍ទាំងអស់
+          </h1>
+          <p class="page-desc">ចុចលើរបាយការណ៍ណាមួយ ដើម្បីមើល សង្ខេបខ្លី / សង្ខេប / ពេញលេញ កំណត់តួនាទីអ្នកនិយាយ Export Word/PDF/SRT និងផ្ញើចូល Telegram</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input id="searchLibrary" class="input" style="width:230px;" placeholder="ស្វែងរកតាមចំណងជើង..." oninput="renderMeetingsList()" />
+          <button class="btn btn-outline btn-sm" onclick="loadMeetings()"><i data-lucide="refresh-cw" class="ic-sm"></i> ផ្ទុកឡើងវិញ</button>
+        </div>
+      </div>
+      <div id="folderFilterBar" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
+        <button class="btn btn-primary btn-sm folder-chip" data-folder="ALL" onclick="selectFolderFilter('ALL')"><i data-lucide="layers" class="ic-sm"></i> ទាំងអស់</button>
+        <button class="btn btn-outline btn-sm folder-chip" data-folder="ទូទៅ" onclick="selectFolderFilter('ទូទៅ')"><i data-lucide="folder" class="ic-sm"></i> ទូទៅ</button>
+        <button class="btn btn-outline btn-sm folder-chip" data-folder="កិច្ចប្រជុំថ្នាក់ដឹកនាំ" onclick="selectFolderFilter('កិច្ចប្រជុំថ្នាក់ដឹកនាំ')"><i data-lucide="landmark" class="ic-sm"></i> កិច្ចប្រជុំថ្នាក់ដឹកនាំ</button>
+        <button class="btn btn-outline btn-sm folder-chip" data-folder="សិក្ខាសាលា" onclick="selectFolderFilter('សិក្ខាសាលា')"><i data-lucide="presentation" class="ic-sm"></i> សិក្ខាសាលា</button>
+        <button class="btn btn-outline btn-sm folder-chip" data-folder="វគ្គបណ្តុះបណ្តាល" onclick="selectFolderFilter('វគ្គបណ្តុះបណ្តាល')"><i data-lucide="graduation-cap" class="ic-sm"></i> វគ្គបណ្តុះបណ្តាល</button>
+        <button class="btn btn-outline btn-sm folder-chip" data-folder="គម្រោងពិសេស" onclick="selectFolderFilter('គម្រោងពិសេស')"><i data-lucide="star" class="ic-sm"></i> គម្រោងពិសេស</button>
+      </div>
+      <div id="meetingsListContainer"></div>
+    </section>
+
+    <!-- VIEW 4: SINGLE MEETING WORKSPACE -->
+    <section id="view-detail" class="view">
+      <div class="page-header">
+        <div>
+          <button class="btn btn-outline btn-sm" onclick="switchView('library')" style="margin-bottom:8px;">
+            <i data-lucide="arrow-left" class="ic-sm"></i> ត្រឡប់ទៅបណ្ណាល័យ
+          </button>
+          <h1 class="page-title" id="detTitle">របាយការណ៍</h1>
+          <p class="page-desc" id="detMeta"></p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="openAudioStudioForCurrent()"><i data-lucide="sliders" class="ic-sm"></i> ផ្ទៀងផ្ទាត់ &amp; កាត់តសម្លេង Studio</button>
+          <button class="btn btn-telegram btn-sm" onclick="sendCurrentToTelegram()"><i data-lucide="send" class="ic-sm"></i> ផ្ញើទៅ Telegram</button>
+          <button class="btn btn-outline btn-sm" onclick="regenerateCurrentReport()"><i data-lucide="refresh-cw" class="ic-sm"></i> សំយោគឡើងវិញ</button>
+        </div>
+      </div>
+
+      <!-- 3-Tier Quick Export Strip -->
+      <div class="export-bar">
+        <span style="font-size:12.5px;font-weight:bold;color:var(--navy);display:inline-flex;align-items:center;gap:6px;">
+          <i data-lucide="download" class="ic-sm"></i> Export ផ្លូវការ (Khmer OS Muol Light &amp; Siemreap)៖
+        </span>
+        <button class="btn btn-outline btn-sm" onclick="exportFile('docx', 'brief')"><i data-lucide="file-text" class="ic-sm"></i> Word សង្ខេបខ្លី</button>
+        <button class="btn btn-outline btn-sm" onclick="exportFile('docx', 'summary')"><i data-lucide="file-text" class="ic-sm"></i> Word សង្ខេប</button>
+        <button class="btn btn-primary btn-sm" onclick="exportFile('docx', 'full')"><i data-lucide="file-text" class="ic-sm"></i> Word ពេញលេញ</button>
+        <button class="btn btn-outline btn-sm" onclick="exportFile('pdf', 'brief')"><i data-lucide="file-down" class="ic-sm"></i> PDF សង្ខេបខ្លី</button>
+        <button class="btn btn-outline btn-sm" onclick="exportFile('pdf', 'summary')"><i data-lucide="file-down" class="ic-sm"></i> PDF សង្ខេប</button>
+        <button class="btn btn-gold btn-sm" onclick="exportFile('pdf', 'full')"><i data-lucide="file-down" class="ic-sm"></i> PDF ពេញលេញ</button>
+        <button class="btn btn-outline btn-sm" onclick="exportSimple('srt')"><i data-lucide="subtitles" class="ic-sm"></i> ចំណងជើងរង (.srt)</button>
+        <button class="btn btn-outline btn-sm" onclick="exportSimple('txt')"><i data-lucide="file-code" class="ic-sm"></i> អត្ថបទ (.txt)</button>
+        <button class="btn btn-outline btn-sm" onclick="exportSimple('excel')"><i data-lucide="table" class="ic-sm"></i> Excel (.csv)</button>
+      </div>
+
+      <!-- Zero-Hallucination Audio Grounding & Quick Jump Citations Bar -->
+      <div id="detFidelityCard" class="card" style="display:none;padding:12px 16px;background:linear-gradient(135deg,#f0fdf4,#eff6ff);border-color:#86efac;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#14532d;">
+            <i data-lucide="shield-check" class="ic" style="color:#16a34a;"></i>
+            <span id="detFidelityTitle">ផ្ទៀងផ្ទាត់ ១០០% ធៀបនឹងសម្លេងដើម (Audio Grounding)</span>
+          </div>
+          <span id="detFidelityStats" class="pill pill-light-ok"></span>
+        </div>
+        <div id="detCitationChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
+      </div>
+
+      <!-- Processing Banner -->
+      <div id="detProcessingBanner" class="card" style="display:none;background:#eff6ff;border-color:#93c5fd;">
+        <div style="display:flex;justify-content:space-between;font-weight:bold;color:var(--navy);">
+          <span id="detProcMsg">កំពុងដំណើរការ...</span>
+          <span id="detProcPct">0%</span>
+        </div>
+        <div class="progress-wrap"><div class="progress-bar" id="detProcBar" style="width:10%;"></div></div>
+      </div>
+
+      <div class="card">
+        <div class="tabs" id="detailTabs">
+          <button class="tab-btn active" data-tab="brief" onclick="switchDetailTab('brief')"><i data-lucide="zap" class="ic-sm"></i> សង្ខេបខ្លី (A4)</button>
+          <button class="tab-btn" data-tab="summary" onclick="switchDetailTab('summary')"><i data-lucide="sparkles" class="ic-sm"></i> សង្ខេប (A4)</button>
+          <button class="tab-btn" data-tab="full" onclick="switchDetailTab('full')"><i data-lucide="file-text" class="ic-sm"></i> ពេញលេញ (A4)</button>
+          <button class="tab-btn" data-tab="transcript" onclick="switchDetailTab('transcript')"><i data-lucide="users" class="ic-sm"></i> កំណត់អ្នកដឹកនាំ/វាគ្មិន/សិក្ខាកាម &amp; សម្លេង</button>
+          <button class="tab-btn" data-tab="actions" onclick="switchDetailTab('actions')"><i data-lucide="check-square" class="ic-sm"></i> តារាងភារកិច្ច</button>
+          <button class="tab-btn" data-tab="mindmap" onclick="switchDetailTab('mindmap')"><i data-lucide="network" class="ic-sm"></i> ផែនទីគំនិត</button>
+          <button class="tab-btn" data-tab="mchat" onclick="switchDetailTab('mchat')"><i data-lucide="message-square" class="ic-sm"></i> សួរឆ្លើយ AI</button>
+          <button class="tab-btn" data-tab="edit" onclick="switchDetailTab('edit')"><i data-lucide="pen-line" class="ic-sm"></i> កែសម្រួល</button>
+        </div>
+
+        <div id="tab-brief" class="tab-panel active">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+            <span style="font-size:12.5px;color:var(--muted);">របាយការណ៍សង្ខេបខ្លីសម្រាប់ថ្នាក់ដឹកនាំអានភ្លាមៗ (រួមមានតួនាទីអ្នកដឹកនាំ វាគ្មិន សិក្ខាកាម និងសេចក្តីសម្រេច)</span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-outline btn-sm" onclick="copyReportText('brief')"><i data-lucide="copy" class="ic-sm"></i> ចម្លងអត្ថបទ</button>
+              <button class="btn btn-outline btn-sm" onclick="printPreview('brief')"><i data-lucide="printer" class="ic-sm"></i> បោះពុម្ព A4</button>
+            </div>
+          </div>
+          <iframe id="frameBrief" class="a4-frame"></iframe>
+        </div>
+
+        <div id="tab-summary" class="tab-panel">
+          <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:10px;">
+            <button class="btn btn-outline btn-sm" onclick="copyReportText('summary')"><i data-lucide="copy" class="ic-sm"></i> ចម្លងអត្ថបទ</button>
+            <button class="btn btn-outline btn-sm" onclick="printPreview('summary')"><i data-lucide="printer" class="ic-sm"></i> បោះពុម្ពរបាយការណ៍សង្ខេប</button>
+          </div>
+          <iframe id="frameSummary" class="a4-frame"></iframe>
+        </div>
+
+        <div id="tab-full" class="tab-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+            <label style="font-size:12.5px;display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="chkIncludeTranscript" onchange="refreshPreviewFrames()" />
+              ភ្ជាប់ឧបសម្ព័ន្ធកំណត់ត្រាសម្លេងពេញលេញគ្រប់ម៉ាត់ (Full Verbatim Transcript) ពេល Export &amp; បោះពុម្ព
+            </label>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm" onclick="exportFullWithTranscript('docx')"><i data-lucide="file-text" class="ic-sm"></i> Word សេចក្តីព្រាងពេញ + សម្លេងគ្រប់ម៉ាត់</button>
+              <button class="btn btn-outline btn-sm" onclick="copyReportText('full')"><i data-lucide="copy" class="ic-sm"></i> ចម្លងអត្ថបទ</button>
+              <button class="btn btn-outline btn-sm" onclick="printPreview('full')"><i data-lucide="printer" class="ic-sm"></i> បោះពុម្ពរបាយការណ៍ពេញលេញ A4</button>
+            </div>
+          </div>
+          <iframe id="frameFull" class="a4-frame"></iframe>
+        </div>
+
+        <div id="tab-transcript" class="tab-panel">
+          <div class="grid-2" style="grid-template-columns: 1fr 2fr;">
+            <div>
+              <div class="card-title"><i data-lucide="user-cog" class="ic" style="color:var(--indigo);"></i> កំណត់ឈ្មោះ និងតួនាទីក្នុងរបាយការណ៍</div>
+              <p style="font-size:12px;color:var(--muted);margin-top:-8px;">
+                កំណត់ <strong>អ្នកដឹកនាំប្រជុំ / ប្រធានអង្គប្រជុំ</strong>, <strong>វាគ្មិន</strong>, <strong>សិក្ខាកាម</strong>, <strong>អ្នកចូលរួមប្រជុំ</strong> នៅទីនេះ វានឹងបង្ហាញក្នុងរបាយការណ៍ទាំង ៣ កម្រិតដោយស្វ័យប្រវត្តិ!
+              </p>
+              <div id="speakersEditorList"></div>
+              <div style="margin-top:12px;padding:12px;border:1px dashed #94a3b8;border-radius:11px;background:#fff;">
+                <div style="font-size:12px;font-weight:bold;color:var(--navy);margin-bottom:6px;display:flex;align-items:center;gap:5px;">
+                  <i data-lucide="user-plus" class="ic-sm"></i> បន្ថែមអ្នកដឹកនាំ / វាគ្មិន / សិក្ខាកាមថ្មី
+                </div>
+                <input id="newSpName" class="input" placeholder="ឈ្មោះ ឬគោរមងារ..." style="margin-bottom:6px;" />
+                <select id="newSpRole" class="select" style="margin-bottom:8px;">
+                  <option value="អ្នកដឹកនាំប្រជុំ / ប្រធានអង្គប្រជុំ">អ្នកដឹកនាំប្រជុំ / ប្រធានអង្គប្រជុំ</option>
+                  <option value="វាគ្មិន">វាគ្មិន</option>
+                  <option value="គ្រូបង្គោល">គ្រូបង្គោល</option>
+                  <option value="សិក្ខាកាម">សិក្ខាកាម</option>
+                  <option value="អ្នកចូលរួមប្រជុំ">អ្នកចូលរួមប្រជុំ</option>
+                  <option value="លេខាធិការ / អ្នកកត់ត្រា">លេខាធិការ / អ្នកកត់ត្រា</option>
+                </select>
+                <button class="btn btn-outline btn-sm" onclick="addManualSpeaker()"><i data-lucide="plus" class="ic-sm"></i> បន្ថែមចូលរបាយការណ៍</button>
+              </div>
+            </div>
+            <div>
+              <div id="audioPlayerBox" style="display:none;margin-bottom:14px;padding:12px 14px;background:var(--indigo-soft);border:1px solid #c7d2fe;border-radius:12px;">
+                <div style="font-size:12.5px;font-weight:bold;color:var(--navy);margin-bottom:6px;display:flex;align-items:center;gap:6px;">
+                  <i data-lucide="headphones" class="ic-sm"></i> ស្តាប់សម្លេងដើមឡើងវិញ (Audio Playback)
+                </div>
+                <audio id="meetingAudioPlayer" controls preload="none" style="width:100%;height:38px;"></audio>
+              </div>
+              <div class="card-title"><i data-lucide="messages-square" class="ic" style="color:var(--indigo);"></i> កំណត់ត្រាសម្លេងខ្មែរ (និងអត្ថបទដើមអង់គ្លេសបើមានបកប្រែ)</div>
+              <input id="searchTranscript" class="input" style="margin-bottom:10px;" placeholder="ស្វែងរកពាក្យក្នុងសម្លេង..." oninput="renderTranscriptList()" />
+              <div class="transcript-list" id="detailTranscriptList"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-actions" class="tab-panel">
+          <table class="ui-table">
+            <thead>
+              <tr><th style="width:56px;">ស្ថានភាព</th><th>ភារកិច្ចត្រូវអនុវត្ត</th><th>អ្នកទទួលខុសត្រូវ</th><th>កាលកំណត់</th><th>អាទិភាព</th></tr>
+            </thead>
+            <tbody id="detailActionsBody"></tbody>
+          </table>
+        </div>
+
+        <div id="tab-mindmap" class="tab-panel">
+          <div class="mermaid-wrap" id="mindmapContainer"></div>
+        </div>
+
+        <div id="tab-mchat" class="tab-panel">
+          <div class="chat-box" id="meetingChatBox"></div>
+          <div style="display:flex;gap:8px;">
+            <input id="meetingChatInput" class="input" placeholder="សួរ AI អំពីកិច្ចប្រជុំនេះ..." onkeydown="if(event.key==='Enter') sendMeetingChat()" />
+            <button class="btn btn-primary" onclick="sendMeetingChat()"><i data-lucide="send" class="ic-sm"></i> ផ្ញើ</button>
+          </div>
+        </div>
+
+        <div id="tab-edit" class="tab-panel">
+          <div class="grid-2">
+            <div class="form-group"><label class="form-label">ចំណងជើង</label><input id="edTitle" class="input" /></div>
+            <div class="form-group">
+              <label class="form-label">ប្រភេទកម្មវិធី</label>
+              <select id="edType" class="select">
+                <option value="meeting">កិច្ចប្រជុំ</option>
+                <option value="workshop">សិក្ខាសាលា</option>
+                <option value="training">វគ្គបណ្តុះបណ្តាល</option>
+              </select>
+            </div>
+            <div class="form-group"><label class="form-label">ក្រសួង / ស្ថាប័ន</label><input id="edMinistry" class="input" /></div>
+            <div class="form-group"><label class="form-label">អង្គភាព / នាយកដ្ឋាន</label><input id="edDept" class="input" /></div>
+            <div class="form-group"><label class="form-label">លេខឯកសារ</label><input id="edDocNum" class="input" /></div>
+            <div class="form-group"><label class="form-label">កាលបរិច្ឆេទ</label><input id="edDate" class="input" /></div>
+            <div class="form-group"><label class="form-label">ម៉ោង</label><input id="edTime" class="input" /></div>
+            <div class="form-group"><label class="form-label">ទីកន្លែង</label><input id="edLocation" class="input" /></div>
+            <div class="form-group"><label class="form-label">អធិបតី / អ្នកដឹកនាំ</label><input id="edChair" class="input" /></div>
+            <div class="form-group"><label class="form-label">សមាសភាពចូលរួម</label><input id="edPart" class="input" /></div>
+            <div class="form-group">
+              <label class="form-label">ថតឯកសារ / ផ្នែកការងារ (Folder)</label>
+              <select id="edFolder" class="select">
+                <option value="ទូទៅ">ទូទៅ</option>
+                <option value="កិច្ចប្រជុំថ្នាក់ដឹកនាំ">កិច្ចប្រជុំថ្នាក់ដឹកនាំ</option>
+                <option value="សិក្ខាសាលា">សិក្ខាសាលា</option>
+                <option value="វគ្គបណ្តុះបណ្តាល">វគ្គបណ្តុះបណ្តាល</option>
+                <option value="គម្រោងពិសេស">គម្រោងពិសេស</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group"><label class="form-label">កំណត់ត្រាដៃបន្ថែម</label><textarea id="edNotes" class="textarea"></textarea></div>
+          <button class="btn btn-primary" onclick="saveMeetingMetadata()"><i data-lucide="save" class="ic-sm"></i> រក្សាទុកព័ត៌មានក្បាលរបាយការណ៍</button>
+
+          <hr style="margin:22px 0;border:none;border-top:1px dashed var(--border);" />
+          <div class="card-title"><i data-lucide="file-edit" class="ic" style="color:var(--indigo);"></i> កែសម្រួលខ្លឹមសាររបាយការណ៍ផ្ទាល់ (Direct Inline Editor)</div>
+          <div class="form-group"><label class="form-label">ចំណុចសង្ខេបខ្លី (១ បន្ទាត់ = ១ ចំណុច)</label><textarea id="edBriefBullets" class="textarea" rows="3"></textarea></div>
+          <div class="form-group"><label class="form-label">សង្ខេបខ្លឹមសារសំខាន់ៗ (Executive Summary)</label><textarea id="edExecSummary" class="textarea" rows="4"></textarea></div>
+          <div class="form-group"><label class="form-label">សេចក្តីសម្រេច និងលទ្ធផលគន្លឹះ (១ បន្ទាត់ = ១ ចំណុច)</label><textarea id="edDecisions" class="textarea" rows="3"></textarea></div>
+          <div class="form-group"><label class="form-label">អនុសាសន៍ និងទិសដៅអនុវត្តបន្ត (១ បន្ទាត់ = ១ ចំណុច)</label><textarea id="edRecs" class="textarea" rows="3"></textarea></div>
+          <div class="form-group"><label class="form-label">មតិបិទកម្មវិធី</label><textarea id="edClosing" class="textarea" rows="2"></textarea></div>
+          <button class="btn btn-gold" onclick="saveReportContentDirect()"><i data-lucide="save" class="ic-sm"></i> រក្សាទុកខ្លឹមសាររបាយការណ៍ទាំង ៣ កម្រិត</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 5: GLOBAL AI CHAT -->
+    <section id="view-chat" class="view">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">
+            <span class="title-icon-badge"><i data-lucide="sparkles" class="ic"></i></span>
+            សួរឆ្លើយ AI លើគ្រប់កិច្ចប្រជុំ
+          </h1>
+          <p class="page-desc">សួរស្វែងរកសេចក្តីសម្រេច ភារកិច្ច ឬព័ត៌មានណាមួយពីគ្រប់របាយការណ៍ទាំងអស់</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="chat-box" id="globalChatBox" style="height:440px;"></div>
+        <div style="display:flex;gap:8px;">
+          <input id="globalChatInput" class="input" placeholder="សួរអ្វីក៏បាន... ឧ. សរុបសេចក្តីសម្រេចសំខាន់ៗទាំងអស់" onkeydown="if(event.key==='Enter') sendGlobalChat()" />
+          <button class="btn btn-primary" onclick="sendGlobalChat()"><i data-lucide="send" class="ic-sm"></i> សួរ AI</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 6: GLOSSARY -->
+    <section id="view-glossary" class="view">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">
+            <span class="title-icon-badge"><i data-lucide="book-open-text" class="ic"></i></span>
+            វចនានុក្រមឈ្មោះ និងពាក្យបច្ចេកទេស
+          </h1>
+          <p class="page-desc">បញ្ចូលឈ្មោះថ្នាក់ដឹកនាំ ក្រសួង នាយកដ្ឋាន និងពាក្យបច្ចេកទេស ដើម្បីឱ្យ AI សរសេរ និងបកប្រែមិនខុស ១០០%</p>
+        </div>
+      </div>
+      <div class="grid-2" style="grid-template-columns: 1fr 1.6fr;">
+        <div class="card">
+          <div class="card-title"><i data-lucide="plus-circle" class="ic" style="color:var(--indigo);"></i> បន្ថែមពាក្យ ឬឈ្មោះថ្មី</div>
+          <div class="form-group"><label class="form-label">ពាក្យ / ឈ្មោះ / អក្សរកាត់ *</label><input id="glTerm" class="input" placeholder="ឧ. ឯកឧត្តម សុខ ចាន់ / KPI / អគ្គនាយកដ្ឋាន..." /></div>
+          <div class="form-group">
+            <label class="form-label">ប្រភេទ</label>
+            <select id="glCategory" class="select">
+              <option value="ឈ្មោះថ្នាក់ដឹកនាំ">ឈ្មោះថ្នាក់ដឹកនាំ</option>
+              <option value="ក្រសួង/ស្ថាប័ន">ក្រសួង/ស្ថាប័ន</option>
+              <option value="ពាក្យបច្ចេកទេស">ពាក្យបច្ចេកទេស</option>
+              <option value="អក្សរកាត់">អក្សរកាត់</option>
+            </select>
+          </div>
+          <div class="form-group"><label class="form-label">ចំណាំបន្ថែម</label><input id="glNotes" class="input" placeholder="ឧ. ប្រធាននាយកដ្ឋានបច្ចេកទេស" /></div>
+          <button class="btn btn-primary" onclick="addGlossaryItem()"><i data-lucide="save" class="ic-sm"></i> បន្ថែមចូលវចនានុក្រម</button>
+        </div>
+        <div class="card">
+          <div class="card-title"><i data-lucide="list" class="ic" style="color:var(--indigo);"></i> បញ្ជីវចនានុក្រមដែល AI កំពុងប្រើ</div>
+          <table class="ui-table">
+            <thead><tr><th>ពាក្យ / ឈ្មោះ</th><th>ប្រភេទ</th><th>ចំណាំ</th><th style="width:65px;">លុប</th></tr></thead>
+            <tbody id="glossaryBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 7: MULTI-DEVICE ACCESS -->
+    <section id="view-devices" class="view">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">
+            <span class="title-icon-badge"><i data-lucide="smartphone" class="ic"></i></span>
+            ប្រើប្រាស់លើ Desktop, Laptop និងទូរសព្ទដៃ (ឥតគិតថ្លៃ)
+          </h1>
+          <p class="page-desc">ភ្ជាប់តាម Link HTTPS សុវត្ថិភាព ដើម្បីប្រើលើ iPhone / Android / Laptop គ្រប់ទីកន្លែងដែលមាន Internet និងក្នុង Telegram Bot!</p>
+        </div>
+        <button class="btn btn-indigo" onclick="startPublicTunnel()"><i data-lucide="globe" class="ic-sm"></i> បង្កើត/ភ្ជាប់ Link HTTPS ទូរសព្ទ</button>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title"><i data-lucide="globe" class="ic" style="color:var(--indigo);"></i> ១. Link HTTPS សម្រាប់ទូរសព្ទដៃ &amp; គ្រប់ទីកន្លែង</div>
+          <p style="font-size:12.5px;color:var(--muted);">
+            ប្រើបានទាំង <strong>iPhone, Android, Laptop, Desktop</strong> (ថតសម្លេងមិនកំណត់ម៉ោង និងបើកផ្ទាល់ក្នុង Telegram Bot!)៖
+          </p>
+          <div style="display:flex;gap:8px;margin-bottom:12px;">
+            <input id="devPublicUrl" class="input" readonly placeholder="កំពុងភ្ជាប់ HTTPS..." />
+            <button class="btn btn-primary btn-sm" onclick="copyField('devPublicUrl')"><i data-lucide="copy" class="ic-sm"></i> Copy</button>
+          </div>
+          <div id="devQrWrap" style="text-align:center;padding:14px;background:var(--surface-soft);border-radius:12px;border:1px solid var(--border);">
+            <div style="font-size:12.5px;color:var(--muted);">កំពុងរៀបចំ QR Code សម្រាប់ស្កេនលើទូរសព្ទ...</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><i data-lucide="laptop" class="ic" style="color:var(--indigo);"></i> ២. អាសយដ្ឋានលើកុំព្យូទ័រ និង Wi-Fi ក្នុងការិយាល័យ</div>
+          <div class="form-group">
+            <label class="form-label">លើកុំព្យូទ័រនេះ (Desktop / Laptop)</label>
+            <div style="display:flex;gap:8px;">
+              <input id="devLocalUrl" class="input" readonly />
+              <button class="btn btn-outline btn-sm" onclick="copyField('devLocalUrl')"><i data-lucide="copy" class="ic-sm"></i> Copy</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">ទូរសព្ទ/Laptop លើ Wi-Fi ដូចគ្នា (LAN)</label>
+            <div style="display:flex;gap:8px;">
+              <input id="devLanUrl" class="input" readonly />
+              <button class="btn btn-outline btn-sm" onclick="copyField('devLanUrl')"><i data-lucide="copy" class="ic-sm"></i> Copy</button>
+            </div>
+          </div>
+          <div class="guide-box">
+            <strong>វិធីដំឡើងជា App លើអេក្រង់ទូរសព្ទ (PWA ឥតគិតថ្លៃ)៖</strong><br/>
+            • <strong>iPhone (Safari)៖</strong> បើក Link HTTPS ខាងឆ្វេង → ចុចសញ្ញា Share → <strong>Add to Home Screen</strong>។<br/>
+            • <strong>Android (Chrome)៖</strong> បើក Link HTTPS → ចុច ⋮ → <strong>Add to Home screen / Install App</strong>។<br/>
+            • <strong>Telegram Bot៖</strong> ចូល <code>@kh_report_meeting_2026_bot</code> → ចុចប៊ូតុង <strong>បើក Web App គ្មានដែនកំណត់</strong>!
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 8: SETTINGS & TELEGRAM BOT -->
+    <section id="view-settings" class="view">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">
+            <span class="title-icon-badge"><i data-lucide="settings" class="ic"></i></span>
+            ការកំណត់ប្រព័ន្ធ AI &amp; Telegram Bot
+          </h1>
+          <p class="page-desc">គ្រប់គ្រង Gemini Pro, Telegram Bot, ក្បាលរបាយការណ៍ផ្លូវការ និងពាក្យសម្ងាត់</p>
+        </div>
+        <button class="btn btn-primary" onclick="saveSettings()"><i data-lucide="save" class="ic-sm"></i> រក្សាទុកការកំណត់ទាំងអស់</button>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title"><i data-lucide="cpu" class="ic" style="color:var(--indigo);"></i> ១. ការកំណត់ម៉ាស៊ីន AI (Gemini Pro &amp; OpenAI)</div>
+          <div class="form-group">
+            <label class="form-label">ម៉ាស៊ីន AI ស្នូល</label>
+            <select id="setProvider" class="select">
+              <option value="gemini">Google Gemini AI (ណែនាំ — ស្គាល់ខ្មែរ-អង់គ្លេស &amp; បកប្រែល្អបំផុត)</option>
+              <option value="openai">OpenAI (Whisper + GPT-4o)</option>
+            </select>
+          </div>
+          <div class="form-group"><label class="form-label">Google Gemini API Key</label><input id="setGeminiKey" type="password" class="input" placeholder="AIza... ឬ AQ..." /></div>
+          <div class="form-group">
+            <label class="form-label">ម៉ូដែល Gemini (បានផ្ទៀងផ្ទាត់ដំណើរការ ១០០%)</label>
+            <select id="setGeminiModel" class="select">
+              <option value="gemini-3.5-flash">gemini-3.5-flash (ណែនាំ — ស្តាប់ខ្មែរ-អង់គ្លេស &amp; បកប្រែល្អបំផុត)</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash (ជំនាន់ថ្មីបំផុត ឆ្លាតវៃខ្លាំង)</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (ល្បឿនលឿនបំផុត)</option>
+            </select>
+          </div>
+          <div class="form-group"><label class="form-label">OpenAI API Key (ជម្រើសបន្ថែម)</label><input id="setOpenaiKey" type="password" class="input" placeholder="sk-..." /></div>
+          <div class="form-group">
+            <label class="form-label">ម៉ូដែល OpenAI</label>
+            <select id="setOpenaiModel" class="select">
+              <option value="gpt-4o">gpt-4o</option>
+              <option value="gpt-4o-mini">gpt-4o-mini</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><i data-lucide="send" class="ic" style="color:#0088cc;"></i> ២. គ្រប់គ្រង Telegram Bot Report Meeting</div>
+          <div style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:var(--surface-soft);padding:10px 12px;border-radius:10px;">
+            <span id="tgStatusDetail" style="font-size:13px;">ស្ថានភាព Bot៖ កំពុងពិនិត្យ...</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <a id="tgBotLinkBtn" href="#" target="_blank" class="btn btn-success btn-sm" style="display:none;"><i data-lucide="external-link" class="ic-sm"></i> បើក Bot</a>
+              <button class="btn btn-telegram btn-sm" onclick="restartTelegramBot()"><i data-lucide="refresh-cw" class="ic-sm"></i> ភ្ជាប់ Bot</button>
+            </div>
+          </div>
+          <div class="form-group"><label class="form-label">Telegram Bot Token</label><input id="setTgToken" type="text" class="input" placeholder="1234567890:AAF..." /></div>
+          <div class="grid-2">
+            <div class="form-group"><label class="form-label">Telegram API ID (ដោះសោ 2GB–4GB+ / ∞ GB ឥតគិតថ្លៃ)</label><input id="setTgApiId" type="text" class="input" placeholder="យកពី my.telegram.org/apps" /></div>
+            <div class="form-group"><label class="form-label">Telegram API Hash (ដោះសោ 2GB–4GB+ / ∞ GB)</label><input id="setTgApiHash" type="password" class="input" placeholder="32-char api_hash..." /></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Telegram Chat ID / Group ID</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input id="setTgChat" class="input" style="flex:1;min-width:160px;" placeholder="ចុច Start លើ Bot រួចចុចរកស្វ័យប្រវត្តិ" />
+              <button class="btn btn-gold btn-sm" onclick="autoDetectTelegramChat()"><i data-lucide="search" class="ic-sm"></i> រក Chat ID</button>
+              <button class="btn btn-success btn-sm" onclick="testTelegramBot()"><i data-lucide="check-circle" class="ic-sm"></i> សាកល្បង</button>
+            </div>
+            <div id="tgDetectedChats" style="margin-top:8px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><i data-lucide="landmark" class="ic" style="color:var(--indigo);"></i> ៣. ក្បាលរបាយការណ៍រដ្ឋបាលផ្លូវការកម្ពុជា និងហត្ថលេខាលំនាំដើម</div>
+        <div class="grid-2">
+          <div class="form-group"><label class="form-label">ក្រសួង / ស្ថាប័នលំនាំដើម</label><input id="setMinistry" class="input" /></div>
+          <div class="form-group"><label class="form-label">អគ្គនាយកដ្ឋាន / នាយកដ្ឋានលំនាំដើម</label><input id="setDept" class="input" /></div>
+          <div class="form-group"><label class="form-label">ទីកន្លែងប្រជុំលំនាំដើម</label><input id="setLoc" class="input" /></div>
+          <div class="form-group"><label class="form-label">Auto-Save រៀងរាល់ (វិនាទី — ណែនាំ 180)</label><input id="setLiveSec" type="number" class="input" /></div>
+          <div class="form-group"><label class="form-label">តួនាទីអ្នករៀបចំរបាយការណ៍ (ស្តាំ)</label><input id="setPrepTitle" class="input" /></div>
+          <div class="form-group"><label class="form-label">ឈ្មោះអ្នករៀបចំរបាយការណ៍</label><input id="setPrepName" class="input" /></div>
+          <div class="form-group"><label class="form-label">តួនាទីអ្នកឯកភាព (ឆ្វេង)</label><input id="setAppTitle" class="input" /></div>
+          <div class="form-group"><label class="form-label">ឈ្មោះអ្នកឯកភាព</label><input id="setAppName" class="input" /></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><i data-lucide="shield-alert" class="ic" style="color:var(--danger);"></i> ៤. សុវត្ថិភាព និងប្តូរពាក្យសម្ងាត់ (ការពារគ្រប់ឧបករណ៍ &amp; Telegram Bot)</div>
+        <div class="grid-2">
+          <div class="form-group"><label class="form-label">ពាក្យសម្ងាត់បច្ចុប្បន្ន</label><input id="pwCurrent" type="password" class="input" placeholder="បញ្ចូលពាក្យសម្ងាត់ចាស់..." /></div>
+          <div class="form-group"><label class="form-label">ពាក្យសម្ងាត់ថ្មី</label><input id="pwNew" type="password" class="input" placeholder="បញ្ចូលពាក្យសម្ងាត់ថ្មី..." /></div>
+        </div>
+        <button class="btn btn-danger btn-sm" onclick="changeAppPassword()"><i data-lucide="key-round" class="ic-sm"></i> ប្តូរពាក្យសម្ងាត់ថ្មី</button>
+      </div>
+    </section>
+
+    <!-- VIEW: PRO AUDIO RECORDINGS VAULT & NON-DESTRUCTIVE WAVEFORM EDITOR STUDIO -->
+    <section id="view-studio" class="view">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">
+            <span class="title-icon-badge"><i data-lucide="sliders" class="ic"></i></span>
+            ឃ្លាំងរក្សាទុកសម្លេងថត &amp; ឧបករណ៍កាត់តកម្រិតខ្ពស់ (Pro Audio Studio)
+          </h1>
+          <p class="page-desc">រក្សាទុកសម្លេងថតផ្ទាល់ បញ្ចូល និង Telegram ទាំងអស់ដោយស្វ័យប្រវត្តិ • ផ្ទៀងផ្ទាត់ធៀបរបាយការណ៍ • កាត់តកម្រិត Studio មានប្រព័ន្ធ Undo សម្លេងដើម ១០០%</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-outline btn-sm" onclick="loadAudioStudio()"><i data-lucide="refresh-cw" class="ic-sm"></i> ធ្វើបច្ចុប្បន្នភាព</button>
+          <button class="btn btn-primary btn-sm" onclick="switchView('live')"><i data-lucide="mic" class="ic-sm"></i> ថតសម្លេងថ្មី</button>
+        </div>
+      </div>
+
+      <!-- Pro Waveform Editor Workspace (shown when a recording is selected) -->
+      <div id="studioEditorCard" class="card" style="display:none;border:2px solid #93c5fd;background:linear-gradient(180deg,#ffffff,#f8fafc);">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <div>
+            <div style="font-size:16px;font-weight:800;color:var(--navy);" id="studioCurTitle">កំពុងផ្ទុកសម្លេង...</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;" id="studioCurMeta">—</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" onclick="openCurrentStudioReport()"><i data-lucide="file-text" class="ic-sm"></i> មើលរបាយការណ៍</button>
+            <button class="btn btn-outline btn-sm" onclick="downloadStudioAudio()"><i data-lucide="download" class="ic-sm"></i> ទាញយក MP3</button>
+            <button class="btn btn-telegram btn-sm" onclick="sendStudioAudioToTelegram()"><i data-lucide="send" class="ic-sm"></i> ផ្ញើសម្លេងទៅ Telegram</button>
+          </div>
+        </div>
+
+        <!-- Visual Interactive Waveform Canvas -->
+        <div style="position:relative;background:#0f172a;border-radius:12px;padding:12px;margin-bottom:12px;">
+          <canvas id="studioWaveCanvas" width="960" height="148" style="width:100%;height:148px;display:block;cursor:crosshair;border-radius:8px;"></canvas>
+          <div style="display:flex;justify-content:space-between;align-items:center;color:#cbd5e1;font-size:12px;margin-top:8px;flex-wrap:wrap;gap:8px;">
+            <span>⏱️ ទីតាំង៖ <strong id="studioCurTime" style="color:#38bdf8;">00:00:00</strong> / <span id="studioTotalTime">00:00:00</span></span>
+            <span>🎯 ផ្នែកដែលបានជ្រើស៖ <strong id="studioSelLabel" style="color:#4ade80;">00:00:00 → 00:00:00</strong></span>
+            <span style="color:#94a3b8;">💡 ចុចដើម្បីលោត • អូស Mouse/ម្រាមដៃលើរលកសម្លេងដើម្បីជ្រើសចន្លោះកាត់ត</span>
+          </div>
+        </div>
+
+        <audio id="studioAudioPlayer" preload="metadata" style="display:none;"></audio>
+
+        <!-- Pro Playback & Precision Selection Bar -->
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 12px;background:#f1f5f9;border-radius:10px;margin-bottom:14px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button class="btn btn-primary btn-sm" id="btnStudioPlay" onclick="studioTogglePlay()">▶️ ចាក់សម្លេង</button>
+            <button class="btn btn-success btn-sm" onclick="studioPlaySelection()">🔁 ស្តាប់តែផ្នែកជ្រើស</button>
+            <button class="btn btn-outline btn-sm" onclick="studioSeekDelta(-5)">⏪ -5s</button>
+            <button class="btn btn-outline btn-sm" onclick="studioSeekDelta(5)">⏩ +5s</button>
+            <select id="studioSpeed" class="select" style="width:auto;padding:5px 8px;font-size:12px;" onchange="studioSetSpeed()">
+              <option value="0.75">0.75x</option>
+              <option value="1" selected>1.0x</option>
+              <option value="1.25">1.25x</option>
+              <option value="1.5">1.5x</option>
+              <option value="2">2.0x</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button class="btn btn-outline btn-sm" onclick="studioMarkIn()">📍 ដាក់ចំណុចចាប់ផ្តើម (IN)</button>
+            <input id="studioInInput" class="input" style="width:82px;padding:5px 8px;font-size:12px;text-align:center;" value="00:00" onchange="studioSyncFromInputs()" title="ម៉ោងចាប់ផ្តើម (MM:SS)" />
+            <span style="font-weight:bold;color:var(--muted);">→</span>
+            <input id="studioOutInput" class="input" style="width:82px;padding:5px 8px;font-size:12px;text-align:center;" value="00:00" onchange="studioSyncFromInputs()" title="ម៉ោងបញ្ចប់ (MM:SS)" />
+            <button class="btn btn-outline btn-sm" onclick="studioMarkOut()">🏁 ដាក់ចំណុចបញ្ចប់ (OUT)</button>
+            <button class="btn btn-outline btn-sm" onclick="studioSelectAll()">ជ្រើសទាំងអស់</button>
+          </div>
+        </div>
+
+        <!-- Pro Non-Destructive Editing Toolbar -->
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:14px;">
+          <button class="btn btn-primary btn-sm" onclick="studioRunEdit('trim')">✂️ កាត់ទុកតែផ្នែកជ្រើស (Trim)</button>
+          <button class="btn btn-danger btn-sm" onclick="studioRunEdit('cut_region')">🗑️ កាត់លុបផ្នែកជ្រើស (Cut Out)</button>
+          <button class="btn btn-outline btn-sm" onclick="studioRunEdit('remove_silence')">🔇 កាត់ផ្នែកស្ងាត់វែង (&gt;2.5s) ស្វ័យប្រវត្តិ</button>
+          <button class="btn btn-gold btn-sm" onclick="studioRunEdit('enhance')">🎙️ បង្កើនសម្លេង Studio (Boost + Denoise)</button>
+          <button class="btn btn-outline btn-sm" onclick="studioRunEdit('split')">🔪 បំបែកជា ២ ឯកសារត្រង់ទីតាំង Playhead</button>
+          <label class="btn btn-outline btn-sm" style="cursor:pointer;justify-content:center;">
+            ➕ បញ្ចូលសម្លេងថែម (Merge / Append)
+            <input id="studioAppendFile" type="file" accept="audio/*,video/*" style="display:none;" onchange="studioAppendAudio(this)" />
+          </label>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding-top:10px;border-top:1px solid var(--border);">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label style="font-size:12.5px;color:var(--navy);font-weight:600;">
+              🔊 កម្រិតបង្កើនសម្លេង (Gain): <span id="studioGainLabel">+0 dB</span>
+            </label>
+            <input id="studioGainRange" type="range" min="-6" max="12" step="1" value="0" oninput="document.getElementById('studioGainLabel').textContent=(this.value>=0?'+':'')+this.value+' dB'" />
+            <button class="btn btn-outline btn-sm" id="btnStudioRestore" style="display:none;border-color:#f59e0b;color:#b45309;" onclick="studioRunEdit('restore_original')">↩️ ត្រឡប់សម្លេងដើម (Undo Backup)</button>
+          </div>
+          <button class="btn btn-success" onclick="studioRetranscribeAndReport()">
+            🚀 បម្លែងសម្លេងកាត់តនេះ → បង្កើតរបាយការណ៍ ៣ កម្រិតឡើងវិញ (Dual-ASR)
+          </button>
+        </div>
+        <div id="studioEditStatus" style="margin-top:8px;font-size:12.5px;color:var(--indigo);font-weight:600;"></div>
+      </div>
+
+      <!-- Saved Recordings Vault List -->
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <div class="card-title" style="margin:0;"><i data-lucide="disc-3" class="ic" style="color:var(--indigo);"></i> បញ្ជីសម្លេងដែលបានរក្សាទុកទាំងអស់ (Live + Upload + Telegram)</div>
+          <input id="studioSearchInput" class="input" style="max-width:260px;font-size:13px;" placeholder="🔍 ស្វែងរកសម្លេង..." oninput="renderStudioVaultList()" />
+        </div>
+        <div id="studioVaultList"></div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- Mobile Bottom Navigation Bar (iPhone / Android) -->
+<nav class="mobile-bottom-nav">
+  <button class="mob-tab active" data-view="live" onclick="switchView('live')"><span class="mi"><i data-lucide="mic" class="ic"></i></span><span>ថតផ្ទាល់</span></button>
+  <button class="mob-tab" data-view="upload" onclick="switchView('upload')"><span class="mi"><i data-lucide="upload-cloud" class="ic"></i></span><span>បញ្ចូល</span></button>
+  <button class="mob-tab" data-view="studio" onclick="switchView('studio')"><span class="mi"><i data-lucide="sliders" class="ic"></i></span><span>កាត់តសម្លេង</span></button>
+  <button class="mob-tab" data-view="library" onclick="switchView('library')"><span class="mi"><i data-lucide="folder-open" class="ic"></i></span><span>របាយការណ៍</span></button>
+  <button class="mob-tab" data-view="settings" onclick="switchView('settings')"><span class="mi"><i data-lucide="settings" class="ic"></i></span><span>កំណត់</span></button>
+</nav>
+
+<div id="toast"></div>
+<script src="/static/js/app.js?v=pro12"></script>
+</body>
+</html>

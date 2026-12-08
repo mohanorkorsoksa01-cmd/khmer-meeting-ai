@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: khmer-meeting-ai
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/ping
+    envVars:
+      - key: DISABLE_KRAMA
+        value: "1"
+      - key: AI_PROVIDER
+        value: "gemini"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_API_ID
+        sync: false
+      - key: TELEGRAM_API_HASH
+        sync: false
+      - key: TELEGRAM_DEFAULT_CHAT_ID
+        sync: false
+      - key: APP_PASSWORD
+        sync: false
