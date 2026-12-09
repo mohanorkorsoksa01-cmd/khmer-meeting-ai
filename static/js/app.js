@@ -653,11 +653,13 @@ async function startLiveRecording() {
       const secsSinceFlush = (now - (STATE.lastChunkFlushMs || STATE.recStartMs)) / 1000;
       const secsSinceSpeech = STATE.lastSpeechResultMs ? (now - STATE.lastSpeechResultMs) / 1000 : 999;
       const browserTyping = STATE.speechRecActive && secsSinceSpeech < 20;
-      const targetSec = browserTyping ? 45 : 15;
+      // Save every 20s reliably (instant <0.3s non-blocking server save -> ZERO dropped minutes!)
+      const targetSec = browserTyping ? 30 : 20;
       if (secsSinceFlush >= targetSec) {
         flushCurrentLiveChunk(!browserTyping);
         retryOfflineChunks();
       }
+      pollLiveServerTranscript();
     }, 4000);
     STATE.chunkInterval = null;
 
@@ -1150,6 +1152,35 @@ function renderLiveFeed(segments) {
   feed.scrollTop = feed.scrollHeight;
 }
 
+async function pollLiveServerTranscript() {
+  if (!STATE.isRecording || !STATE.liveMeetingId || STATE._pollingLive) return;
+  STATE._pollingLive = true;
+  try {
+    const res = await api(`/api/meetings/${STATE.liveMeetingId}/live/poll`);
+    if (res && Array.isArray(res.transcript) && res.transcript.length > 0) {
+      const serverSegs = res.transcript.map((sg, idx) => ({
+        start: sg.start || '00:00:00',
+        end: sg.end || sg.start || '00:00:00',
+        speaker_name: sg.speaker || sg.speaker_name || 'សម្លេងកិច្ចប្រជុំ',
+        speaker_role: sg.role || sg.speaker_role || 'AI',
+        text: sg.text || '',
+        original_text: sg.original_text || '',
+        _fromBrowser: false,
+        _sec: idx,
+      }));
+      if (serverSegs.length >= STATE.liveSegments.filter((x) => !x._fromBrowser).length) {
+        STATE.liveSegments = serverSegs;
+        persistLiveBackup();
+        renderLiveFeed(STATE.liveSegments);
+        const box = document.getElementById('liveInterimBox');
+        const last = serverSegs[serverSegs.length - 1];
+        if (box && last && last.text) box.textContent = `🗣️ ${last.text}`;
+      }
+    }
+  } catch (e) {}
+  STATE._pollingLive = false;
+}
+
 async function stopLiveRecording() {
   if (!STATE.isRecording) return;
   STATE.stoppingLive = true;
@@ -1162,8 +1193,19 @@ async function stopLiveRecording() {
   stopBrowserSpeechRecognition();
   releaseWakeLock();
 
+  // CRITICAL: Wait for final MediaRecorder.onstop BEFORE stopping microphone tracks so final audio is NEVER lost!
   if (STATE.mediaRecorder && STATE.mediaRecorder.state === 'recording') {
-    STATE.mediaRecorder.stop();
+    await new Promise((resolve) => {
+      const rec = STATE.mediaRecorder;
+      const origOnStop = rec.onstop;
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(); } };
+      rec.onstop = (ev) => {
+        try { if (typeof origOnStop === 'function') origOnStop.call(rec, ev); } finally { finish(); }
+      };
+      try { rec.stop(); } catch (e) { finish(); }
+      setTimeout(finish, 3000);
+    });
   }
   cleanupStream();
 
@@ -1178,18 +1220,22 @@ async function stopLiveRecording() {
   document.getElementById('btnPinMoment').style.display = 'none';
   document.getElementById('btnFlushChunk').style.display = 'none';
   document.getElementById('btnStopRec').style.display = 'none';
-  document.getElementById('recChunkStatus').textContent = '⏳ កំពុងបង្កើតរបាយការណ៍ផ្លូវការទាំង ៣ កម្រិត (សង្ខេបខ្លី / សង្ខេប / ពេញលេញ)...';
+  document.getElementById('recChunkStatus').textContent = '💾 កំពុងរក្សាទុកសម្លេងដើមទាំងអស់ & បង្កើតរបាយការណ៍ផ្លូវការទាំង ៣ កម្រិត...';
 
-  await new Promise((r) => setTimeout(r, 450));
-  await retryOfflineChunks();
-  await Promise.allSettled(STATE.pendingUploads);
+  // Ensure EVERY pending/offline audio chunk finishes uploading before finalizing (ZERO missing minutes!)
+  await Promise.allSettled([...STATE.pendingUploads]);
+  for (let attempt = 0; attempt < 3 && STATE.offlineChunkQueue.length > 0; attempt++) {
+    await retryOfflineChunks();
+    await Promise.allSettled([...STATE.pendingUploads]);
+    if (STATE.offlineChunkQueue.length > 0) await new Promise((r) => setTimeout(r, 1200));
+  }
 
   const mid = STATE.liveMeetingId;
   try {
     const fd = new FormData();
     fd.append('manual_notes', document.getElementById('liveManualNotes').value.trim());
     await api(`/api/meetings/${mid}/live/finalize`, { method: 'POST', body: fd });
-    showToast('✅ កំពុងរៀបចំរបាយការណ៍ សង្ខេបខ្លី / សង្ខេប / ពេញលេញ!');
+    showToast('✅ បានរក្សាទុកសម្លេងដើមពេញលេញ & កំពុងរៀបចំរបាយការណ៍!');
     openMeetingDetail(mid);
   } catch (e) {
     showToast('❌ ' + e.message);

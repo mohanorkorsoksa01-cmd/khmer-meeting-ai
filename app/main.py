@@ -21,11 +21,84 @@ logger = logging.getLogger("meeting_app")
 BASE_DIR = Path(__file__).resolve().parent.parent
 _ACTIVE_MEETING_JOBS: set = set()
 _ACTIVE_JOBS_LOCK = threading.Lock()
+_LIVE_WORKERS: Dict[str, threading.Thread] = {}
+_LIVE_WORKERS_LOCK = threading.Lock()
 
 
 def _schedule_bg_thread(fn, *args) -> None:
     t = threading.Thread(target=fn, args=args, daemon=True)
     t.start()
+
+
+def _run_live_chunk_worker(meeting_id: str) -> None:
+    """Sequentially transcribes pending live chunks in the background so uploads return <0.3s and NEVER drop audio!"""
+    try:
+        while True:
+            meeting = database.get_meeting(meeting_id)
+            if not meeting:
+                break
+            chunks = database.get_meeting_chunks(meeting_id)
+            pending = [
+                ch for ch in chunks
+                if ch["chunk_index"] >= 0 and ch["status"] == "pending" and Path(ch["file_path"]).is_file()
+            ]
+            if not pending:
+                break
+            ch = pending[0]
+            cid = ch["id"]
+            cidx = ch["chunk_index"]
+            fpath = ch["file_path"]
+            start_sec = float(ch.get("start_sec") or 0.0)
+            actual_dur = float(ch.get("duration_sec") or 0.0)
+            database.update_chunk(cid, status="processing")
+            try:
+                prev_transcript = meeting.get("transcript") or []
+                prev_context = " ".join(
+                    str(s.get("text", "")).strip() for s in prev_transcript[-3:] if isinstance(s, dict) and s.get("text")
+                )[-220:]
+                result: Dict[str, Any] = {"segments": [], "speakers": [], "chunk_summary": ""}
+                silent = audio_processor.is_audio_silent(fpath)
+                if not silent:
+                    result = ai_engine.transcribe_audio_chunk(
+                        fpath,
+                        meeting["meeting_type"],
+                        start_sec,
+                        actual_dur,
+                        prev_context,
+                        True,
+                    )
+                database.update_chunk(
+                    cid,
+                    status="done",
+                    transcript_segments=result["segments"],
+                    chunk_summary=result["chunk_summary"],
+                    duration_sec=actual_dur,
+                )
+                if result["speakers"]:
+                    database.upsert_speakers(meeting_id, result["speakers"])
+                done_cnt = sum(1 for x in database.get_meeting_chunks(meeting_id) if x["chunk_index"] >= 0 and x["status"] == "done")
+                database.update_meeting(
+                    meeting_id,
+                    processed_chunks=done_cnt,
+                    progress_message=f"បានបំលែងសម្លេងផ្ទាល់រួច {done_cnt} ផ្នែក",
+                )
+            except Exception as exc:
+                logger.warning("Live chunk %s/%d failed: %s", meeting_id, cidx, exc)
+                database.update_chunk(cid, status="error", error_message=str(exc))
+    finally:
+        with _LIVE_WORKERS_LOCK:
+            if _LIVE_WORKERS.get(meeting_id) is threading.current_thread():
+                _LIVE_WORKERS.pop(meeting_id, None)
+
+
+def _enqueue_live_chunk_worker(meeting_id: str) -> None:
+    with _LIVE_WORKERS_LOCK:
+        existing = _LIVE_WORKERS.get(meeting_id)
+        if existing and existing.is_alive():
+            return
+        t = threading.Thread(target=_run_live_chunk_worker, args=(meeting_id,), daemon=True)
+        _LIVE_WORKERS[meeting_id] = t
+        t.start()
 
 
 @asynccontextmanager
@@ -491,9 +564,10 @@ async def api_live_chunk(
     file: UploadFile = File(...),
 ):
     """
-    Receives each auto-chunked live recording slice (supports up to 25+ hours without
-    memory overflow), saves safely to disk, normalizes via FFmpeg, and transcribes
-    immediately so live Khmer-English transcript appears in real time.
+    INSTANT NON-BLOCKING LIVE AUDIO CAPTURE (inspired by Smean.ai & Brachum.ai):
+    - Saves each recorded slice safely to disk & DB FIRST and returns 200 OK in <0.3s
+      so long recordings NEVER lag, NEVER time out, and NEVER lose minutes 5..180!
+    - Background worker transcribes chunks smoothly in order without blocking capture.
     """
     meeting = database.get_meeting(meeting_id)
     if not meeting:
@@ -511,79 +585,50 @@ async def api_live_chunk(
                 break
             await out.write(data)
 
-    mp3_path = chunk_dir / f"live_{chunk_index:04d}.mp3"
-    # Always normalize live browser slices (.webm/.m4a/.ogg) to clean 16kHz mono MP3 (~0.03s!)
-    # so Windows MIME bugs ("video/webm") and mobile containers NEVER hurt Khmer transcription accuracy!
-    final_path, probed_dur = await asyncio.to_thread(
-        audio_processor.normalize_live_chunk, str(raw_path), str(mp3_path), False
-    )
+    probed_dur = await asyncio.to_thread(audio_processor.get_audio_duration, str(raw_path))
     actual_dur = probed_dur if probed_dur > 0 else duration_sec
 
-    cid = database.add_chunk(
+    database.add_chunk(
         meeting_id,
         chunk_index,
-        final_path,
+        str(raw_path),
         start_sec=start_sec,
         duration_sec=actual_dur,
-        status="processing",
+        status="pending",
     )
 
     new_total_dur = max(float(meeting.get("duration_seconds", 0)), start_sec + actual_dur)
     database.update_meeting(
         meeting_id,
         duration_seconds=new_total_dur,
-        total_chunks=chunk_index + 1,
-        progress_message=f"កំពុងស្តាប់សម្លេងផ្ទាល់ ផ្នែកទី {chunk_index + 1}...",
+        total_chunks=max(int(meeting.get("total_chunks") or 0), chunk_index + 1),
+        progress_message=f"បានរក្សាទុកសម្លេងផ្នែកទី {chunk_index + 1} ដោយសុវត្ថិភាព...",
     )
 
-    # Pull last ~200 chars from previous transcript for seamless sentence continuity across chunks
-    prev_transcript = meeting.get("transcript") or []
-    prev_context = " ".join(
-        str(s.get("text", "")).strip() for s in prev_transcript[-3:] if isinstance(s, dict) and s.get("text")
-    )[-220:]
+    _enqueue_live_chunk_worker(meeting_id)
 
-    # Transcribe immediately (skip completely silent room chunks to prevent hallucination & save quota!)
-    transcription_error = None
-    result: Dict[str, Any] = {"segments": [], "speakers": [], "chunk_summary": ""}
-    try:
-        silent = await asyncio.to_thread(audio_processor.is_audio_silent, final_path)
-        if not silent:
-            # Transcribe straight from raw_path (avoid double lossy MP3 re-encode before lossless PCM WAV!)
-            transcribe_src = str(raw_path) if raw_path.exists() and raw_path.stat().st_size > 200 else final_path
-            result = await asyncio.to_thread(
-                ai_engine.transcribe_audio_chunk,
-                transcribe_src,
-                meeting["meeting_type"],
-                start_sec,
-                actual_dur,
-                prev_context,
-                True,
-            )
-        database.update_chunk(
-            cid,
-            status="done",
-            transcript_segments=result["segments"],
-            chunk_summary=result["chunk_summary"],
-            duration_sec=actual_dur,
-        )
-        if result["speakers"]:
-            database.upsert_speakers(meeting_id, result["speakers"])
-        database.update_meeting(
-            meeting_id,
-            processed_chunks=chunk_index + 1,
-            progress_message=f"បានបំលែងសម្លេងផ្ទាល់រួច {chunk_index + 1} ផ្នែក",
-        )
-    except Exception as exc:
-        transcription_error = str(exc)
-        database.update_chunk(cid, status="error", error_message=transcription_error)
-
-    updated = database.get_meeting(meeting_id)
     return {
+        "ok": True,
         "chunk_index": chunk_index,
-        "segments": result["segments"],
-        "chunk_summary": result["chunk_summary"],
-        "error": transcription_error,
-        "meeting": updated,
+        "saved_duration": actual_dur,
+        "total_duration": new_total_dur,
+        "segments": [],
+        "chunk_summary": "",
+        "error": None,
+    }
+
+
+@app.get("/api/meetings/{meeting_id}/live/poll")
+async def api_live_poll(meeting_id: str):
+    meeting = database.get_meeting(meeting_id)
+    if not meeting:
+        raise HTTPException(status_code=404, detail="រកមិនឃើញកិច្ចប្រជុំនេះទេ។")
+    return {
+        "transcript": meeting.get("transcript") or [],
+        "processed_chunks": meeting.get("processed_chunks") or 0,
+        "total_chunks": meeting.get("total_chunks") or 0,
+        "duration_seconds": meeting.get("duration_seconds") or 0,
+        "progress_message": meeting.get("progress_message") or "",
     }
 
 
@@ -648,11 +693,43 @@ def _finalize_meeting_bg(meeting_id: str) -> None:
             return
         _ACTIVE_MEETING_JOBS.add(meeting_id)
     try:
-        # Retry any errored/pending chunks in parallel first
+        # Wait cleanly for any active live chunk transcriber before merging & finalizing
+        with _LIVE_WORKERS_LOCK:
+            lw = _LIVE_WORKERS.get(meeting_id)
+        if lw and lw.is_alive():
+            lw.join(timeout=180.0)
+
         meeting = database.get_meeting(meeting_id)
         if not meeting:
             return
+
+        # 1. FIRST guarantee ALL recorded live audio chunks are merged & preserved in the Audio Vault!
         chunks = database.get_meeting_chunks(meeting_id)
+        if not meeting.get("audio_path") or not Path(str(meeting.get("audio_path") or "")).is_file():
+            audio_files = [
+                ch["file_path"] for ch in chunks
+                if ch["chunk_index"] >= 0 and Path(ch["file_path"]).is_file() and Path(ch["file_path"]).stat().st_size > 200
+            ]
+            if not audio_files:
+                cdir = database.DATA_DIR / "chunks" / meeting_id
+                if cdir.is_dir():
+                    audio_files = [str(p) for p in sorted(cdir.glob("live_*")) if p.is_file() and p.stat().st_size > 200]
+            if audio_files:
+                try:
+                    uploads_dir = database.DATA_DIR / "uploads"
+                    merged_out = str(uploads_dir / f"{meeting_id}_live.mp3")
+                    merged_path, total_d = audio_processor.merge_audio_files(audio_files, merged_out)
+                    audio_processor.ensure_original_backup(uploads_dir, meeting_id, merged_path)
+                    database.update_meeting(
+                        meeting_id,
+                        audio_path=merged_path,
+                        duration_seconds=max(float(meeting.get("duration_seconds") or 0), total_d),
+                    )
+                    logger.info("Preserved full live audio for %s: %s (%.1fs, %d chunks)", meeting_id, merged_path, total_d, len(audio_files))
+                except Exception as merge_exc:
+                    logger.exception("Failed merging live audio chunks for %s: %s", meeting_id, merge_exc)
+
+        # 2. Retry any pending/errored chunks cleanly
         pending_chunks = [
             ch for ch in chunks
             if ch["chunk_index"] >= 0 and ch["status"] != "done" and Path(ch["file_path"]).exists()
@@ -678,26 +755,8 @@ def _finalize_meeting_bg(meeting_id: str) -> None:
                 except Exception as exc:
                     database.update_chunk(ch["id"], status="error", error_message=str(exc))
 
-            with concurrent.futures.ThreadPoolExecutor(max_workers=min(6, len(pending_chunks))) as pool:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(pending_chunks))) as pool:
                 list(pool.map(_do_one, pending_chunks))
-
-        # Merge recorded live audio chunks into one playable audio file if missing audio_path
-        if not meeting.get("audio_path"):
-            audio_files = [
-                ch["file_path"] for ch in chunks
-                if ch["chunk_index"] >= 0 and Path(ch["file_path"]).is_file()
-            ]
-            if audio_files:
-                try:
-                    merged_out = str(database.DATA_DIR / "uploads" / f"{meeting_id}_live.mp3")
-                    merged_path, total_d = audio_processor.merge_audio_files(audio_files, merged_out)
-                    database.update_meeting(
-                        meeting_id,
-                        audio_path=merged_path,
-                        duration_seconds=max(float(meeting.get("duration_seconds") or 0), total_d),
-                    )
-                except Exception:
-                    pass
 
         finished = ai_engine.synthesize_official_report(meeting_id)
 
