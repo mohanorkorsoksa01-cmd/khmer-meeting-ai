@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 import aiofiles
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -157,6 +158,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -185,7 +187,10 @@ async def auth_guard_middleware(request: Request, call_next):
                 status_code=401,
                 content={"detail": "🔒 សូមបញ្ចូលពាក្យសម្ងាត់ជាមុនសិនដើម្បីចូលប្រើប្រាស់កម្មវិធី!"},
             )
-    return await call_next(request)
+    resp = await call_next(request)
+    if path.startswith("/static/"):
+        resp.headers.setdefault("Cache-Control", "public, max-age=604800")
+    return resp
 
 
 # ---------- Pydantic Models ----------
@@ -563,13 +568,15 @@ async def api_live_chunk(
     chunk_index: int = Form(...),
     start_sec: float = Form(0.0),
     duration_sec: float = Form(0.0),
+    has_browser_text: str = Form("0"),
     file: UploadFile = File(...),
 ):
     """
-    INSTANT NON-BLOCKING LIVE AUDIO CAPTURE (inspired by Smean.ai & Brachum.ai):
-    - Saves each recorded slice safely to disk & DB FIRST and returns 200 OK in <0.3s
-      so long recordings NEVER lag, NEVER time out, and NEVER lose minutes 5..180!
-    - Background worker transcribes chunks smoothly in order without blocking capture.
+    INSTANT ZERO-LAG LIVE AUDIO CAPTURE:
+    - Streams raw recorded audio straight to disk (<0.05s, ZERO FFmpeg CPU lag during recording!)
+      so long multi-hour meetings NEVER lag, NEVER time out, and NEVER lose minutes!
+    - Only runs background chunk transcription during capture when browser live captions are absent
+      or a fast Pro STT API (Soniox / ElevenLabs) is configured.
     """
     meeting = database.get_meeting(meeting_id)
     if not meeting:
@@ -587,8 +594,9 @@ async def api_live_chunk(
                 break
             await out.write(data)
 
-    probed_dur = await asyncio.to_thread(audio_processor.get_audio_duration, str(raw_path))
-    actual_dur = probed_dur if probed_dur > 0 else duration_sec
+    actual_dur = float(duration_sec or 0.0)
+    if actual_dur <= 0:
+        actual_dur = await asyncio.to_thread(audio_processor.get_audio_duration, str(raw_path))
 
     database.add_chunk(
         meeting_id,
@@ -607,7 +615,10 @@ async def api_live_chunk(
         progress_message=f"បានរក្សាទុកសម្លេងផ្នែកទី {chunk_index + 1} ដោយសុវត្ថិភាព...",
     )
 
-    _enqueue_live_chunk_worker(meeting_id)
+    settings = config.get_effective_settings()
+    has_pro_stt = bool((settings.get("soniox_api_key") or "").strip() or (settings.get("elevenlabs_api_key") or "").strip())
+    if has_pro_stt or has_browser_text != "1":
+        _enqueue_live_chunk_worker(meeting_id)
 
     return {
         "ok": True,
@@ -731,11 +742,32 @@ def _finalize_meeting_bg(meeting_id: str) -> None:
                 except Exception as merge_exc:
                     logger.exception("Failed merging live audio chunks for %s: %s", meeting_id, merge_exc)
 
-        # 2. Retry any pending/errored chunks cleanly
+        # 2. Smart transcription of pending chunks:
+        #    - If Pro STT (Soniox / ElevenLabs) or Krama 1,568h is available: ALWAYS transcribe audio for maximum accuracy!
+        #    - If running on Free Cloud (only weak recognize_google) AND browser live captions already captured rich Khmer text,
+        #      preserve those clean live captions instead of polluting them with garbled recognize_google output!
+        from app import krama_asr
+        eff = config.get_effective_settings()
+        has_strong_asr = bool(
+            (eff.get("soniox_api_key") or "").strip()
+            or (eff.get("elevenlabs_api_key") or "").strip()
+            or krama_asr.is_available()
+        )
+        live_text_chars = sum(
+            len(str(seg.get("text", "")).strip())
+            for ch in chunks if ch["chunk_index"] < 0
+            for seg in (ch.get("transcript_segments") or [])
+            if isinstance(seg, dict)
+        )
         pending_chunks = [
             ch for ch in chunks
             if ch["chunk_index"] >= 0 and ch["status"] != "done" and Path(ch["file_path"]).exists()
         ]
+        if pending_chunks and not has_strong_asr and live_text_chars >= 30:
+            for ch in pending_chunks:
+                database.update_chunk(ch["id"], status="done", transcript_segments=[], chunk_summary="")
+            pending_chunks = []
+
         if pending_chunks:
             def _do_one(ch: Dict[str, Any]) -> None:
                 try:

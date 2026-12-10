@@ -609,7 +609,10 @@ async function startLiveRecording() {
     STATE.chunkIndex = 0;
     STATE.pendingUploads = [];
     STATE.offlineChunkQueue = [];
+    STATE.fullSessionBlobs = [];
     STATE.liveSegments = [];
+    const dlAudBtn = document.getElementById('btnDownloadLiveAudio');
+    if (dlAudBtn) dlAudBtn.style.display = 'none';
     STATE.speechRecActive = false;
     STATE.lastSpeechResultMs = 0;
     STATE.recStartMs = Date.now();
@@ -828,6 +831,12 @@ function beginNextRecorderCycle() {
   recorder.onstop = () => {
     const blob = new Blob(parts, { type: actualMime });
     const durSec = Math.max(1, getActiveElapsedSec() - thisStartSec);
+    if (blob.size > 500) {
+      if (!Array.isArray(STATE.fullSessionBlobs)) STATE.fullSessionBlobs = [];
+      STATE.fullSessionBlobs.push(blob);
+      const dlAudBtn = document.getElementById('btnDownloadLiveAudio');
+      if (dlAudBtn) dlAudBtn.style.display = 'inline-flex';
+    }
     if (blob.size > 500 && STATE.liveMeetingId) {
       const p = uploadLiveChunkBlob(STATE.liveMeetingId, thisChunkIdx, thisStartSec, durSec, blob);
       STATE.pendingUploads.push(p);
@@ -1021,10 +1030,12 @@ function dismissLiveBackup() {
 
 async function uploadLiveChunkBlob(meetingId, chunkIndex, startSec, durationSec, blob) {
   const ext = (blob.type || '').includes('mp4') ? 'm4a' : ((blob.type || '').includes('ogg') ? 'ogg' : 'webm');
+  const browserHasText = STATE.liveSegments.some((it) => it._fromBrowser && (it.text || '').trim().length > 4);
   const fd = new FormData();
   fd.append('chunk_index', String(chunkIndex));
   fd.append('start_sec', String(startSec));
   fd.append('duration_sec', String(durationSec));
+  fd.append('has_browser_text', browserHasText ? '1' : '0');
   fd.append('file', blob, `live_${chunkIndex}.${ext}`);
 
   try {
@@ -1156,23 +1167,42 @@ function renderLiveFeed(segments) {
   feed.scrollTop = feed.scrollHeight;
 }
 
+function downloadLiveSessionAudio() {
+  const blobs = STATE.fullSessionBlobs || [];
+  if (!blobs.length) {
+    showToast('⚠️ មិនទាន់មានសម្លេងថតនៅឡើយទេ!');
+    return;
+  }
+  const mime = blobs[0].type || 'audio/webm';
+  const ext = mime.includes('mp4') ? 'm4a' : (mime.includes('ogg') ? 'ogg' : 'webm');
+  const fullBlob = new Blob(blobs, { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(fullBlob);
+  a.download = `Meeting_Recording_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.${ext}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  showToast(`💾 បានទាញយកសម្លេងដើមពេញលេញ (${(fullBlob.size / (1024 * 1024)).toFixed(2)} MB) រួចរាល់!`);
+}
+
 async function pollLiveServerTranscript() {
   if (!STATE.isRecording || !STATE.liveMeetingId || STATE._pollingLive) return;
   STATE._pollingLive = true;
   try {
     const res = await api(`/api/meetings/${STATE.liveMeetingId}/live/poll`);
     if (res && Array.isArray(res.transcript) && res.transcript.length > 0) {
-      const serverSegs = res.transcript.map((sg, idx) => ({
-        start: sg.start || '00:00:00',
-        end: sg.end || sg.start || '00:00:00',
-        speaker_name: sg.speaker || sg.speaker_name || 'សម្លេងកិច្ចប្រជុំ',
-        speaker_role: sg.role || sg.speaker_role || 'AI',
-        text: sg.text || '',
-        original_text: sg.original_text || '',
-        _fromBrowser: false,
-        _sec: idx,
-      }));
-      if (serverSegs.length >= STATE.liveSegments.filter((x) => !x._fromBrowser).length) {
+      const serverChars = res.transcript.reduce((acc, s) => acc + ((s && s.text) ? s.text.length : 0), 0);
+      const localChars = STATE.liveSegments.reduce((acc, s) => acc + ((s && s.text) ? s.text.length : 0), 0);
+      if (serverChars > localChars) {
+        const serverSegs = res.transcript.map((sg, idx) => ({
+          start: sg.start || '00:00:00',
+          end: sg.end || sg.start || '00:00:00',
+          speaker_name: sg.speaker || sg.speaker_name || 'សម្លេងកិច្ចប្រជុំ',
+          speaker_role: sg.role || sg.speaker_role || 'AI',
+          text: sg.text || '',
+          original_text: sg.original_text || '',
+          _fromBrowser: false,
+          _sec: idx,
+        }));
         STATE.liveSegments = serverSegs;
         persistLiveBackup();
         renderLiveFeed(STATE.liveSegments);
@@ -1228,10 +1258,12 @@ async function stopLiveRecording() {
 
   // Ensure EVERY pending/offline audio chunk finishes uploading before finalizing (ZERO missing minutes!)
   await Promise.allSettled([...STATE.pendingUploads]);
-  for (let attempt = 0; attempt < 3 && STATE.offlineChunkQueue.length > 0; attempt++) {
+  for (let attempt = 0; attempt < 5 && STATE.offlineChunkQueue.length > 0; attempt++) {
+    const st = document.getElementById('recChunkStatus');
+    if (st) st.textContent = `💾 កំពុងបញ្ជូនសម្លេងដែលនៅសល់ (${STATE.offlineChunkQueue.length} ផ្នែក)...`;
     await retryOfflineChunks();
     await Promise.allSettled([...STATE.pendingUploads]);
-    if (STATE.offlineChunkQueue.length > 0) await new Promise((r) => setTimeout(r, 1200));
+    if (STATE.offlineChunkQueue.length > 0) await new Promise((r) => setTimeout(r, 1500));
   }
 
   const mid = STATE.liveMeetingId;
@@ -1934,6 +1966,7 @@ async function toggleAction(id, checked) {
 async function renderMindMap() {
   const m = STATE.currentMeeting;
   const wrap = document.getElementById('mindmapContainer');
+  if (!wrap) return;
   if (!m || !m.mindmap_mermaid) {
     wrap.innerHTML = '<div style="color:var(--muted);">មិនទាន់មានផែនទីគំនិតទេ។</div>';
     return;
@@ -2027,6 +2060,7 @@ function linkifyChatTimestamps(rawText) {
 
 function renderChatMessages(boxId, messages) {
   const box = document.getElementById(boxId);
+  if (!box) return;
   if (!messages || !messages.length) {
     box.innerHTML = '<div style="color:var(--muted);text-align:center;margin:auto;font-size:13px;">🤖 សូមសួរសំណួរអ្វីក៏បានអំពីខ្លឹមសារកិច្ចប្រជុំ!</div>';
     return;
@@ -2087,9 +2121,10 @@ async function sendGlobalChat() {
 }
 
 async function loadGlossary() {
+  const body = document.getElementById('glossaryBody');
+  if (!body) return;
   try {
     const data = await api('/api/glossary');
-    const body = document.getElementById('glossaryBody');
     const items = data.glossary || [];
     if (!items.length) {
       body.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:18px;">មិនទាន់មានពាក្យក្នុងវចនានុក្រមនៅឡើយទេ។</td></tr>';

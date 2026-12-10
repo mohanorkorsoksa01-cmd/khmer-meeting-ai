@@ -12,7 +12,6 @@
   <link rel="stylesheet" href="/static/css/style.css?v=pro5" />
   <script src="/static/js/lucide.min.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
 </head>
 <body>
 
@@ -44,7 +43,7 @@
     <span class="font-muol" style="font-size:13px;">របាយការណ៍កិច្ចប្រជុំ AI</span>
   </div>
   <div style="display:flex;align-items:center;gap:6px;">
-    <button class="btn btn-glass btn-sm" onclick="switchView('devices')" title="ទូរសព្ទ"><i data-lucide="smartphone" class="ic-sm"></i></button>
+    <button class="btn btn-glass btn-sm" onclick="switchView('settings')" title="ការកំណត់"><i data-lucide="settings" class="ic-sm"></i></button>
     <button class="btn btn-glass btn-sm" onclick="logoutApp()" title="ចាក់សោ"><i data-lucide="lock" class="ic-sm"></i></button>
   </div>
 </header>
@@ -62,28 +61,19 @@
 
     <nav class="nav-list">
       <button class="nav-btn active" data-view="live" onclick="switchView('live')">
-        <span class="nav-icon"><i data-lucide="mic" class="ic"></i></span> ថតសម្លេងផ្ទាល់ (មិនកំណត់ម៉ោង)
+        <span class="nav-icon"><i data-lucide="mic" class="ic"></i></span> ថតសម្លេងពេលប្រជុំ
       </button>
       <button class="nav-btn" data-view="upload" onclick="switchView('upload')">
-        <span class="nav-icon"><i data-lucide="upload-cloud" class="ic"></i></span> បញ្ចូលសម្លេង (មិនកំណត់ម៉ោង)
-      </button>
-      <button class="nav-btn" data-view="studio" onclick="switchView('studio')">
-        <span class="nav-icon"><i data-lucide="sliders" class="ic"></i></span> ឃ្លាំងសម្លេង &amp; កាត់ត Studio
+        <span class="nav-icon"><i data-lucide="upload-cloud" class="ic"></i></span> បញ្ចូលសម្លេង
       </button>
       <button class="nav-btn" data-view="library" onclick="switchView('library')">
-        <span class="nav-icon"><i data-lucide="folder-open" class="ic"></i></span> បណ្ណាល័យរបាយការណ៍
+        <span class="nav-icon"><i data-lucide="folder-open" class="ic"></i></span> របាយការណ៍កិច្ចប្រជុំ
       </button>
-      <button class="nav-btn" data-view="chat" onclick="switchView('chat')">
-        <span class="nav-icon"><i data-lucide="sparkles" class="ic"></i></span> សួរឆ្លើយ AI (គ្រប់កិច្ចប្រជុំ)
-      </button>
-      <button class="nav-btn" data-view="glossary" onclick="switchView('glossary')">
-        <span class="nav-icon"><i data-lucide="book-open-text" class="ic"></i></span> វចនានុក្រមឈ្មោះ &amp; ពាក្យ
-      </button>
-      <button class="nav-btn" data-view="devices" onclick="switchView('devices')">
-        <span class="nav-icon"><i data-lucide="smartphone" class="ic"></i></span> ទូរសព្ទ &amp; គ្រប់ឧបករណ៍
+      <button class="nav-btn" data-view="studio" onclick="switchView('studio')">
+        <span class="nav-icon"><i data-lucide="sliders" class="ic"></i></span> ឃ្លាំងសម្លេង &amp; កាត់ត
       </button>
       <button class="nav-btn" data-view="settings" onclick="switchView('settings')">
-        <span class="nav-icon"><i data-lucide="settings" class="ic"></i></span> ការកំណត់ &amp; Telegram Bot
+        <span class="nav-icon"><i data-lucide="settings" class="ic"></i></span> ការកំណត់ &amp; Bot
       </button>
     </nav>
 
@@ -95,10 +85,6 @@
       <div class="status-row">
         <span>Telegram Bot</span>
         <span class="pill pill-warn" id="stTg">កំពុងពិនិត្យ...</span>
-      </div>
-      <div class="status-row">
-        <span>HTTPS ទូរសព្ទ</span>
-        <span class="pill pill-warn" id="stTunnel">កំពុងភ្ជាប់...</span>
       </div>
       <div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.12);">
         <button class="btn btn-glass btn-sm" style="width:100%;" onclick="logoutApp()">
@@ -125,8 +111,8 @@
           <button class="btn btn-outline btn-sm" onclick="switchView('studio')">
             <i data-lucide="sliders" class="ic-sm"></i> ឃ្លាំងសម្លេង &amp; កាត់ត
           </button>
-          <button class="btn btn-gold btn-sm" onclick="createDemoReport('meeting')">
-            <i data-lucide="sparkles" class="ic-sm"></i> សាកល្បងគំរូរបាយការណ៍ ៣ កម្រិត
+          <button class="btn btn-primary btn-sm" onclick="switchView('library')">
+            <i data-lucide="folder-open" class="ic-sm"></i> មើលរបាយការណ៍ទាំងអស់
           </button>
         </div>
       </div>
@@ -245,7 +231,10 @@
             <span style="display:inline-flex;align-items:center;gap:7px;">
               <i data-lucide="scroll-text" class="ic" style="color:var(--indigo);"></i> អត្ថបទខ្មែរ-អង់គ្លេសលោតផ្ទាល់ <span id="liveSegCount" class="pill pill-light-blue" style="font-size:11px;">0 ឃ្លា</span>
             </span>
-            <div style="display:flex;gap:6px;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-gold btn-sm" id="btnDownloadLiveAudio" style="display:none;" onclick="downloadLiveSessionAudio()" title="ទាញយកសម្លេងដើមទាំងអស់ដែលបានថតទុកក្នុងម៉ាស៊ីន">
+                <i data-lucide="hard-drive-download" class="ic-sm"></i> ទាញយកសម្លេងដើម
+              </button>
               <button class="btn btn-primary btn-sm" onclick="copyLiveTranscript()" title="ចម្លងអត្ថបទដែលលោតទាំងអស់ភ្លាមៗ">
                 <i data-lucide="copy" class="ic-sm"></i> ចម្លងអត្ថបទផ្ទាល់
               </button>
@@ -440,10 +429,8 @@
           <button class="tab-btn active" data-tab="brief" onclick="switchDetailTab('brief')"><i data-lucide="zap" class="ic-sm"></i> សង្ខេបខ្លី (A4)</button>
           <button class="tab-btn" data-tab="summary" onclick="switchDetailTab('summary')"><i data-lucide="sparkles" class="ic-sm"></i> សង្ខេប (A4)</button>
           <button class="tab-btn" data-tab="full" onclick="switchDetailTab('full')"><i data-lucide="file-text" class="ic-sm"></i> ពេញលេញ (A4)</button>
-          <button class="tab-btn" data-tab="transcript" onclick="switchDetailTab('transcript')"><i data-lucide="users" class="ic-sm"></i> កំណត់អ្នកដឹកនាំ/វាគ្មិន/សិក្ខាកាម &amp; សម្លេង</button>
+          <button class="tab-btn" data-tab="transcript" onclick="switchDetailTab('transcript')"><i data-lucide="headphones" class="ic-sm"></i> សម្លេងដើម &amp; អត្ថបទ</button>
           <button class="tab-btn" data-tab="actions" onclick="switchDetailTab('actions')"><i data-lucide="check-square" class="ic-sm"></i> តារាងភារកិច្ច</button>
-          <button class="tab-btn" data-tab="mindmap" onclick="switchDetailTab('mindmap')"><i data-lucide="network" class="ic-sm"></i> ផែនទីគំនិត</button>
-          <button class="tab-btn" data-tab="mchat" onclick="switchDetailTab('mchat')"><i data-lucide="message-square" class="ic-sm"></i> សួរឆ្លើយ AI</button>
           <button class="tab-btn" data-tab="edit" onclick="switchDetailTab('edit')"><i data-lucide="pen-line" class="ic-sm"></i> កែសម្រួល</button>
         </div>
 
@@ -528,18 +515,6 @@
           </table>
         </div>
 
-        <div id="tab-mindmap" class="tab-panel">
-          <div class="mermaid-wrap" id="mindmapContainer"></div>
-        </div>
-
-        <div id="tab-mchat" class="tab-panel">
-          <div class="chat-box" id="meetingChatBox"></div>
-          <div style="display:flex;gap:8px;">
-            <input id="meetingChatInput" class="input" placeholder="សួរ AI អំពីកិច្ចប្រជុំនេះ..." onkeydown="if(event.key==='Enter') sendMeetingChat()" />
-            <button class="btn btn-primary" onclick="sendMeetingChat()"><i data-lucide="send" class="ic-sm"></i> ផ្ញើ</button>
-          </div>
-        </div>
-
         <div id="tab-edit" class="tab-panel">
           <div class="grid-2">
             <div class="form-group"><label class="form-label">ចំណងជើង</label><input id="edTitle" class="input" /></div>
@@ -585,118 +560,7 @@
       </div>
     </section>
 
-    <!-- VIEW 5: GLOBAL AI CHAT -->
-    <section id="view-chat" class="view">
-      <div class="page-header">
-        <div>
-          <h1 class="page-title">
-            <span class="title-icon-badge"><i data-lucide="sparkles" class="ic"></i></span>
-            សួរឆ្លើយ AI លើគ្រប់កិច្ចប្រជុំ
-          </h1>
-          <p class="page-desc">សួរស្វែងរកសេចក្តីសម្រេច ភារកិច្ច ឬព័ត៌មានណាមួយពីគ្រប់របាយការណ៍ទាំងអស់</p>
-        </div>
-      </div>
-      <div class="card">
-        <div class="chat-box" id="globalChatBox" style="height:440px;"></div>
-        <div style="display:flex;gap:8px;">
-          <input id="globalChatInput" class="input" placeholder="សួរអ្វីក៏បាន... ឧ. សរុបសេចក្តីសម្រេចសំខាន់ៗទាំងអស់" onkeydown="if(event.key==='Enter') sendGlobalChat()" />
-          <button class="btn btn-primary" onclick="sendGlobalChat()"><i data-lucide="send" class="ic-sm"></i> សួរ AI</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- VIEW 6: GLOSSARY -->
-    <section id="view-glossary" class="view">
-      <div class="page-header">
-        <div>
-          <h1 class="page-title">
-            <span class="title-icon-badge"><i data-lucide="book-open-text" class="ic"></i></span>
-            វចនានុក្រមឈ្មោះ និងពាក្យបច្ចេកទេស
-          </h1>
-          <p class="page-desc">បញ្ចូលឈ្មោះថ្នាក់ដឹកនាំ ក្រសួង នាយកដ្ឋាន និងពាក្យបច្ចេកទេស ដើម្បីឱ្យ AI សរសេរ និងបកប្រែមិនខុស ១០០%</p>
-        </div>
-      </div>
-      <div class="grid-2" style="grid-template-columns: 1fr 1.6fr;">
-        <div class="card">
-          <div class="card-title"><i data-lucide="plus-circle" class="ic" style="color:var(--indigo);"></i> បន្ថែមពាក្យ ឬឈ្មោះថ្មី</div>
-          <div class="form-group"><label class="form-label">ពាក្យ / ឈ្មោះ / អក្សរកាត់ *</label><input id="glTerm" class="input" placeholder="ឧ. ឯកឧត្តម សុខ ចាន់ / KPI / អគ្គនាយកដ្ឋាន..." /></div>
-          <div class="form-group">
-            <label class="form-label">ប្រភេទ</label>
-            <select id="glCategory" class="select">
-              <option value="ឈ្មោះថ្នាក់ដឹកនាំ">ឈ្មោះថ្នាក់ដឹកនាំ</option>
-              <option value="ក្រសួង/ស្ថាប័ន">ក្រសួង/ស្ថាប័ន</option>
-              <option value="ពាក្យបច្ចេកទេស">ពាក្យបច្ចេកទេស</option>
-              <option value="អក្សរកាត់">អក្សរកាត់</option>
-            </select>
-          </div>
-          <div class="form-group"><label class="form-label">ចំណាំបន្ថែម</label><input id="glNotes" class="input" placeholder="ឧ. ប្រធាននាយកដ្ឋានបច្ចេកទេស" /></div>
-          <button class="btn btn-primary" onclick="addGlossaryItem()"><i data-lucide="save" class="ic-sm"></i> បន្ថែមចូលវចនានុក្រម</button>
-        </div>
-        <div class="card">
-          <div class="card-title"><i data-lucide="list" class="ic" style="color:var(--indigo);"></i> បញ្ជីវចនានុក្រមដែល AI កំពុងប្រើ</div>
-          <table class="ui-table">
-            <thead><tr><th>ពាក្យ / ឈ្មោះ</th><th>ប្រភេទ</th><th>ចំណាំ</th><th style="width:65px;">លុប</th></tr></thead>
-            <tbody id="glossaryBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- VIEW 7: MULTI-DEVICE ACCESS -->
-    <section id="view-devices" class="view">
-      <div class="page-header">
-        <div>
-          <h1 class="page-title">
-            <span class="title-icon-badge"><i data-lucide="smartphone" class="ic"></i></span>
-            ប្រើប្រាស់លើ Desktop, Laptop និងទូរសព្ទដៃ (ឥតគិតថ្លៃ)
-          </h1>
-          <p class="page-desc">ភ្ជាប់តាម Link HTTPS សុវត្ថិភាព ដើម្បីប្រើលើ iPhone / Android / Laptop គ្រប់ទីកន្លែងដែលមាន Internet និងក្នុង Telegram Bot!</p>
-        </div>
-        <button class="btn btn-indigo" onclick="startPublicTunnel()"><i data-lucide="globe" class="ic-sm"></i> បង្កើត/ភ្ជាប់ Link HTTPS ទូរសព្ទ</button>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-title"><i data-lucide="globe" class="ic" style="color:var(--indigo);"></i> ១. Link HTTPS សម្រាប់ទូរសព្ទដៃ &amp; គ្រប់ទីកន្លែង</div>
-          <p style="font-size:12.5px;color:var(--muted);">
-            ប្រើបានទាំង <strong>iPhone, Android, Laptop, Desktop</strong> (ថតសម្លេងមិនកំណត់ម៉ោង និងបើកផ្ទាល់ក្នុង Telegram Bot!)៖
-          </p>
-          <div style="display:flex;gap:8px;margin-bottom:12px;">
-            <input id="devPublicUrl" class="input" readonly placeholder="កំពុងភ្ជាប់ HTTPS..." />
-            <button class="btn btn-primary btn-sm" onclick="copyField('devPublicUrl')"><i data-lucide="copy" class="ic-sm"></i> Copy</button>
-          </div>
-          <div id="devQrWrap" style="text-align:center;padding:14px;background:var(--surface-soft);border-radius:12px;border:1px solid var(--border);">
-            <div style="font-size:12.5px;color:var(--muted);">កំពុងរៀបចំ QR Code សម្រាប់ស្កេនលើទូរសព្ទ...</div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-title"><i data-lucide="laptop" class="ic" style="color:var(--indigo);"></i> ២. អាសយដ្ឋានលើកុំព្យូទ័រ និង Wi-Fi ក្នុងការិយាល័យ</div>
-          <div class="form-group">
-            <label class="form-label">លើកុំព្យូទ័រនេះ (Desktop / Laptop)</label>
-            <div style="display:flex;gap:8px;">
-              <input id="devLocalUrl" class="input" readonly />
-              <button class="btn btn-outline btn-sm" onclick="copyField('devLocalUrl')"><i data-lucide="copy" class="ic-sm"></i> Copy</button>
-            </div>
-          </div>
-          <div class="form-group">
-            <label class="form-label">ទូរសព្ទ/Laptop លើ Wi-Fi ដូចគ្នា (LAN)</label>
-            <div style="display:flex;gap:8px;">
-              <input id="devLanUrl" class="input" readonly />
-              <button class="btn btn-outline btn-sm" onclick="copyField('devLanUrl')"><i data-lucide="copy" class="ic-sm"></i> Copy</button>
-            </div>
-          </div>
-          <div class="guide-box">
-            <strong>វិធីដំឡើងជា App លើអេក្រង់ទូរសព្ទ (PWA ឥតគិតថ្លៃ)៖</strong><br/>
-            • <strong>iPhone (Safari)៖</strong> បើក Link HTTPS ខាងឆ្វេង → ចុចសញ្ញា Share → <strong>Add to Home Screen</strong>។<br/>
-            • <strong>Android (Chrome)៖</strong> បើក Link HTTPS → ចុច ⋮ → <strong>Add to Home screen / Install App</strong>។<br/>
-            • <strong>Telegram Bot៖</strong> ចូល <code>@kh_report_meeting_2026_bot</code> → ចុចប៊ូតុង <strong>បើក Web App គ្មានដែនកំណត់</strong>!
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- VIEW 8: SETTINGS & TELEGRAM BOT -->
+    <!-- VIEW 5: SETTINGS & TELEGRAM BOT -->
     <section id="view-settings" class="view">
       <div class="page-header">
         <div>
@@ -908,6 +772,6 @@
 </nav>
 
 <div id="toast"></div>
-<script src="/static/js/app.js?v=pro14"></script>
+<script src="/static/js/app.js?v=pro15"></script>
 </body>
 </html>
