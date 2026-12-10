@@ -204,6 +204,8 @@ class SettingsUpdate(BaseModel):
     gemini_model: Optional[str] = None
     openai_api_key: Optional[str] = None
     openai_model: Optional[str] = None
+    elevenlabs_api_key: Optional[str] = None
+    soniox_api_key: Optional[str] = None
     telegram_bot_token: Optional[str] = None
     telegram_default_chat_id: Optional[str] = None
     telegram_api_id: Optional[str] = None

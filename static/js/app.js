@@ -380,6 +380,8 @@ async function loadSettings() {
     document.getElementById('setGeminiModel').value = ['gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'].includes(s.gemini_model) ? s.gemini_model : 'gemini-3.5-flash';
     document.getElementById('setOpenaiKey').value = s.openai_api_key || '';
     document.getElementById('setOpenaiModel').value = s.openai_model || 'gpt-4o';
+    if (document.getElementById('setElevenLabsKey')) document.getElementById('setElevenLabsKey').value = s.elevenlabs_api_key || '';
+    if (document.getElementById('setSonioxKey')) document.getElementById('setSonioxKey').value = s.soniox_api_key || '';
     document.getElementById('setTgToken').value = s.telegram_bot_token || '';
     document.getElementById('setTgChat').value = s.telegram_default_chat_id || '';
     document.getElementById('setTgApiId').value = s.telegram_api_id || '';
@@ -413,6 +415,8 @@ async function saveSettings() {
     gemini_model: document.getElementById('setGeminiModel').value,
     openai_api_key: document.getElementById('setOpenaiKey').value.trim(),
     openai_model: document.getElementById('setOpenaiModel').value,
+    elevenlabs_api_key: (document.getElementById('setElevenLabsKey') || {}).value ? document.getElementById('setElevenLabsKey').value.trim() : '',
+    soniox_api_key: (document.getElementById('setSonioxKey') || {}).value ? document.getElementById('setSonioxKey').value.trim() : '',
     telegram_bot_token: document.getElementById('setTgToken').value.trim(),
     telegram_default_chat_id: document.getElementById('setTgChat').value.trim(),
     telegram_api_id: document.getElementById('setTgApiId').value.trim(),
