@@ -237,14 +237,41 @@ def _extract_json(raw_text: str) -> Dict[str, Any]:
     return {}
 
 
+def _get_custom_keyterms_list(settings: Optional[Dict[str, str]] = None) -> List[str]:
+    """Collects user's leader names, ministry titles & custom terms (Upgrade A2) for Pro STT & Gemini."""
+    s = settings or config.get_effective_settings()
+    raw = (s.get("custom_keyterms") or "").strip()
+    seen = set()
+    out: List[str] = []
+    for part in re.split(r"[\n,;]+", raw):
+        t = part.strip()
+        if t and len(t) <= 60 and t not in seen:
+            seen.add(t)
+            out.append(t)
+    try:
+        for g in database.list_glossary()[:50]:
+            t = str(g.get("term") or "").strip()
+            if t and len(t) <= 60 and t not in seen:
+                seen.add(t)
+                out.append(t)
+    except Exception:
+        pass
+    return out[:60]
+
+
 def _build_glossary_block() -> str:
     terms = database.list_glossary()
-    if not terms:
-        return "មិនទាន់មានវចនានុក្រមផ្ទាល់ខ្លួនទេ។"
+    custom_kt = _get_custom_keyterms_list()
     lines = []
     for t in terms[:200]:
         note = f" ({t['notes']})" if t.get("notes") else ""
         lines.append(f"- [{t['category']}] {t['term']}{note}")
+    existing = {str(t.get("term") or "").strip() for t in terms}
+    for kt in custom_kt:
+        if kt not in existing:
+            lines.append(f"- [ឈ្មោះ/ពាក្យជំនាញ] {kt}")
+    if not lines:
+        return "មិនទាន់មានវចនានុក្រមផ្ទាល់ខ្លួនទេ។"
     return "\n".join(lines)
 
 
@@ -1218,15 +1245,19 @@ def _transcribe_chunk_soniox(
             if not file_id:
                 return {}
 
+            keyterms = _get_custom_keyterms_list(settings)
+            soniox_body: Dict[str, Any] = {
+                "model": "stt-async-v3",
+                "file_id": file_id,
+                "language_hints": ["km", "en"],
+                "enable_speaker_diarization": True,
+                "enable_language_identification": True,
+            }
+            if keyterms:
+                soniox_body["context"] = ", ".join(keyterms[:50])
             tr = client.post(
                 f"{base}/transcriptions",
-                json={
-                    "model": "stt-async-v3",
-                    "file_id": file_id,
-                    "language_hints": ["km", "en"],
-                    "enable_speaker_diarization": True,
-                    "enable_language_identification": True,
-                },
+                json=soniox_body,
             )
             tr.raise_for_status()
             transcription_id = tr.json().get("id", "")
@@ -1344,21 +1375,34 @@ def _transcribe_chunk_elevenlabs(
     if not api_key:
         return {}
     with httpx.Client(headers={"xi-api-key": api_key}, timeout=180.0) as client:
+        keyterms = _get_custom_keyterms_list(settings)
         with tempfile.TemporaryDirectory() as tmpdir:
             enh_path = _enhance_audio_for_pro_stt(file_path, Path(tmpdir))
             src = Path(enh_path)
+            el_data: List[Tuple[str, str]] = [
+                ("model_id", "scribe_v2"),
+                ("language_code", "khm"),
+                ("diarize", "true"),
+                ("timestamps_granularity", "word"),
+                ("tag_audio_events", "false"),
+            ]
+            for kt in keyterms[:40]:
+                el_data.append(("keyterms", kt))
             with src.open("rb") as af:
                 r = client.post(
                     "https://api.elevenlabs.io/v1/speech-to-text",
-                    data={
-                        "model_id": "scribe_v2",
-                        "language_code": "khm",
-                        "diarize": "true",
-                        "timestamps_granularity": "word",
-                        "tag_audio_events": "false",
-                    },
+                    data=el_data,
                     files={"file": (src.name, af, "audio/mpeg")},
                 )
+            # Graceful fallback if tier doesn't support keyterms parameter
+            if r.status_code in (400, 422) and keyterms:
+                base_data = [kv for kv in el_data if kv[0] != "keyterms"]
+                with src.open("rb") as af:
+                    r = client.post(
+                        "https://api.elevenlabs.io/v1/speech-to-text",
+                        data=base_data,
+                        files={"file": (src.name, af, "audio/mpeg")},
+                    )
         r.raise_for_status()
         payload = r.json()
         words = payload.get("words") or []

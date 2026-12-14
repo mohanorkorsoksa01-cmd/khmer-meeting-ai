@@ -276,6 +276,7 @@ async function loadHealth() {
     if (h.speaker_roles) STATE.speakerRoles = h.speaker_roles;
 
     const stAi = document.getElementById('stAi');
+    if (h.asr) STATE.asrInfo = h.asr;
     if (h.asr && stAi) {
       stAi.className = h.asr.tier === 'pro' ? 'pill pill-ok' : 'pill pill-warn';
       stAi.textContent = h.asr.tier === 'pro' ? h.asr.label_km.replace('Pro: ', '') : (h.asr.tier === 'offline' ? 'Krama Offline' : 'Basic Free');
@@ -384,6 +385,8 @@ async function loadSettings() {
     document.getElementById('setOpenaiModel').value = s.openai_model || 'gpt-4o';
     if (document.getElementById('setElevenLabsKey')) document.getElementById('setElevenLabsKey').value = s.elevenlabs_api_key || '';
     if (document.getElementById('setSonioxKey')) document.getElementById('setSonioxKey').value = s.soniox_api_key || '';
+    if (document.getElementById('setCustomKeyterms')) document.getElementById('setCustomKeyterms').value = s.custom_keyterms || '';
+    if (document.getElementById('setAutoTgReport')) document.getElementById('setAutoTgReport').checked = (s.auto_send_telegram_report || '1') !== '0';
     document.getElementById('setTgToken').value = s.telegram_bot_token || '';
     document.getElementById('setTgChat').value = s.telegram_default_chat_id || '';
     document.getElementById('setTgApiId').value = s.telegram_api_id || '';
@@ -419,6 +422,8 @@ async function saveSettings() {
     openai_model: document.getElementById('setOpenaiModel').value,
     elevenlabs_api_key: (document.getElementById('setElevenLabsKey') || {}).value ? document.getElementById('setElevenLabsKey').value.trim() : '',
     soniox_api_key: (document.getElementById('setSonioxKey') || {}).value ? document.getElementById('setSonioxKey').value.trim() : '',
+    custom_keyterms: (document.getElementById('setCustomKeyterms') || {}).value ? document.getElementById('setCustomKeyterms').value.trim() : '',
+    auto_send_telegram_report: document.getElementById('setAutoTgReport') && !document.getElementById('setAutoTgReport').checked ? '0' : '1',
     telegram_bot_token: document.getElementById('setTgToken').value.trim(),
     telegram_default_chat_id: document.getElementById('setTgChat').value.trim(),
     telegram_api_id: document.getElementById('setTgApiId').value.trim(),
@@ -645,7 +650,11 @@ async function startLiveRecording() {
     acquireWakeLock();
     startWaveformVisualizer(STATE.mediaStream);
     beginNextRecorderCycle();
-    startBrowserSpeechRecognition();
+    if (STATE.asrInfo && STATE.asrInfo.tier === 'pro') {
+      startProRealtimeStream(STATE.liveMeetingId, STATE.mediaStream);
+    } else {
+      startBrowserSpeechRecognition();
+    }
 
     STATE.timerInterval = setInterval(() => {
       if (!STATE.isRecording || STATE.isPaused) return;
@@ -876,6 +885,7 @@ function pauseLiveRecording() {
     try { STATE.mediaRecorder.stop(); } catch (e) {}
   }
   stopBrowserSpeechRecognition();
+  stopProRealtimeStream();
   if (STATE.animFrame) { cancelAnimationFrame(STATE.animFrame); STATE.animFrame = null; }
   releaseWakeLock();
 
@@ -965,7 +975,11 @@ async function resumeLiveRecording() {
   acquireWakeLock();
   startWaveformVisualizer(STATE.mediaStream);
   beginNextRecorderCycle();
-  startBrowserSpeechRecognition();
+  if (STATE.asrInfo && STATE.asrInfo.tier === 'pro') {
+    startProRealtimeStream(STATE.liveMeetingId, STATE.mediaStream);
+  } else {
+    startBrowserSpeechRecognition();
+  }
   showToast('▶️ បន្តការថតសម្លេងឡើងវិញជោគជ័យ!');
 }
 
@@ -1228,6 +1242,7 @@ async function stopLiveRecording() {
   clearInterval(STATE.chunkInterval);
   clearInterval(STATE.livePulseInterval);
   stopBrowserSpeechRecognition();
+  stopProRealtimeStream();
   releaseWakeLock();
 
   // CRITICAL: Wait for final MediaRecorder.onstop BEFORE stopping microphone tracks so final audio is NEVER lost!
@@ -1917,18 +1932,155 @@ function renderTranscriptList() {
   );
   wrap.innerHTML = filtered
     .map(
-      (s) => `
-    <div class="tr-card">
-      <div class="tr-head">
-        <button class="tr-time" style="border:none;cursor:pointer;" title="ចុចស្តាប់សម្លេងដើមនៅម៉ោងនេះ" onclick="seekAudioTo('${escapeHtml(s.start)}')">▶ ${escapeHtml(s.start)}</button>
-        <span class="tr-speaker">${escapeHtml(s.speaker_name)}</span>
-        <span class="pill pill-light-blue">${escapeHtml(s.speaker_role)}</span>
+      (s, idx) => {
+        const cid = Number.isInteger(s.chunk_id) ? s.chunk_id : -1;
+        const sidx = Number.isInteger(s.seg_idx) ? s.seg_idx : idx;
+        const cardKey = `${cid}_${sidx}`;
+        const canEdit = cid >= 0;
+        return `
+    <div class="tr-card" id="trCard_${cardKey}">
+      <div class="tr-head" style="justify-content:space-between;flex-wrap:wrap;gap:6px;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <button class="tr-time" style="border:none;cursor:pointer;" title="ចុចស្តាប់សម្លេងដើមនៅម៉ោងនេះ" onclick="seekAudioTo('${escapeHtml(s.start)}')">▶ ${escapeHtml(s.start)}</button>
+          <span class="tr-speaker">${escapeHtml(s.speaker_name)}</span>
+          <span class="pill pill-light-blue">${escapeHtml(s.speaker_role)}</span>
+        </div>
+        ${canEdit ? `<button class="btn btn-outline btn-sm" style="padding:2px 8px;font-size:11px;" onclick="openInlineTranscriptEdit(${cid}, ${sidx}, '${cardKey}')">✏️ កែ</button>` : ''}
       </div>
-      <div>${escapeHtml(s.text)}</div>
+      <div id="trText_${cardKey}">${escapeHtml(s.text)}</div>
+      <div id="trEditBox_${cardKey}" style="display:none;margin-top:8px;"></div>
       ${s.original_text ? `<div class="tr-orig">ដើម៖ ${escapeHtml(s.original_text)}</div>` : ''}
-    </div>`
+    </div>`;
+      }
     )
     .join('');
+}
+
+function openInlineTranscriptEdit(chunkId, segIdx, cardKey) {
+  const txtEl = document.getElementById(`trText_${cardKey}`);
+  const box = document.getElementById(`trEditBox_${cardKey}`);
+  if (!txtEl || !box) return;
+  const curText = txtEl.textContent || '';
+  txtEl.style.display = 'none';
+  box.style.display = 'block';
+  box.innerHTML = `
+    <textarea id="trEditTa_${cardKey}" class="textarea" rows="3" style="font-size:13.5px;margin-bottom:6px;">${escapeHtml(curText)}</textarea>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button class="btn btn-primary btn-sm" onclick="saveInlineTranscriptEdit(${chunkId}, ${segIdx}, '${cardKey}')">💾 រក្សាទុក</button>
+      <button class="btn btn-outline btn-sm" onclick="cancelInlineTranscriptEdit('${cardKey}')">បោះបង់</button>
+    </div>`;
+}
+
+function cancelInlineTranscriptEdit(cardKey) {
+  const txtEl = document.getElementById(`trText_${cardKey}`);
+  const box = document.getElementById(`trEditBox_${cardKey}`);
+  if (txtEl) txtEl.style.display = 'block';
+  if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+}
+
+async function saveInlineTranscriptEdit(chunkId, segIdx, cardKey) {
+  const m = STATE.currentMeeting;
+  const ta = document.getElementById(`trEditTa_${cardKey}`);
+  if (!m || !ta) return;
+  const newText = ta.value.trim();
+  if (!newText) return showToast('⚠️ សូមវាយអត្ថបទមុនរក្សាទុក!');
+  try {
+    const res = await api(`/api/meetings/${m.id}/transcript`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chunk_id: chunkId, seg_idx: segIdx, text: newText }),
+    });
+    if (res.meeting) STATE.currentMeeting = res.meeting;
+    renderTranscriptList();
+    showToast('✅ បានកែអត្ថបទរួចរាល់! ចុច «បង្កើតរបាយការណ៍ឡើងវិញ» ដើម្បីអាប់ដេត Word/PDF!');
+  } catch (e) {
+    showToast('❌ ' + e.message, 5000);
+  }
+}
+
+function startProRealtimeStream(meetingId, stream) {
+  stopProRealtimeStream();
+  if (!meetingId || !stream) return;
+  try {
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${proto}//${window.location.host}/ws/live/${meetingId}`);
+    STATE.rtWs = ws;
+    ws.binaryType = 'arraybuffer';
+
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.mode === 'browser' && !msg.ready) {
+          stopProRealtimeStream();
+          startBrowserSpeechRecognition();
+          return;
+        }
+        const box = document.getElementById('liveInterimBox');
+        if (msg.type === 'interim' && msg.text) {
+          if (box) box.textContent = `⚡ ${msg.text}`;
+        } else if (msg.type === 'final' && msg.text) {
+          STATE.liveSegments.push({
+            start: msg.start || formatHMS(getActiveElapsedSec()),
+            end: msg.start || formatHMS(getActiveElapsedSec()),
+            speaker_name: msg.speaker || 'វាគ្មិន',
+            speaker_role: 'Pro Realtime',
+            text: msg.text,
+            original_text: '',
+            _fromBrowser: true,
+            _sec: getActiveElapsedSec(),
+          });
+          persistLiveBackup();
+          renderLiveFeed(STATE.liveSegments);
+          if (box) box.textContent = `🗣️ ${msg.text}`;
+        }
+      } catch (e) {}
+    };
+
+    ws.onopen = () => {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const src = ctx.createMediaStreamSource(stream);
+        const proc = ctx.createScriptProcessor(4096, 1, 1);
+        const targetRate = 16000;
+        const ratio = ctx.sampleRate / targetRate;
+        proc.onaudioprocess = (ev) => {
+          if (!STATE.rtWs || STATE.rtWs.readyState !== WebSocket.OPEN || STATE.isPaused || !STATE.isRecording) return;
+          const inp = ev.inputBuffer.getChannelData(0);
+          const outLen = Math.floor(inp.length / ratio);
+          const pcm = new Int16Array(outLen);
+          for (let i = 0; i < outLen; i++) {
+            const s = Math.max(-1, Math.min(1, inp[Math.floor(i * ratio)] || 0));
+            pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+          }
+          try { STATE.rtWs.send(pcm.buffer); } catch (e) {}
+        };
+        src.connect(proc);
+        proc.connect(ctx.destination);
+        STATE.rtAudioCtx = ctx;
+        STATE.rtProcessor = proc;
+      } catch (e) {}
+    };
+
+    ws.onerror = () => {
+      stopProRealtimeStream();
+      if (STATE.isRecording && !STATE.isPaused) startBrowserSpeechRecognition();
+    };
+  } catch (e) {
+    startBrowserSpeechRecognition();
+  }
+}
+
+function stopProRealtimeStream() {
+  if (STATE.rtProcessor) { try { STATE.rtProcessor.disconnect(); } catch (e) {} STATE.rtProcessor = null; }
+  if (STATE.rtAudioCtx) { try { STATE.rtAudioCtx.close(); } catch (e) {} STATE.rtAudioCtx = null; }
+  if (STATE.rtWs) {
+    try {
+      if (STATE.rtWs.readyState === WebSocket.OPEN) STATE.rtWs.send('STOP');
+      STATE.rtWs.close();
+    } catch (e) {}
+    STATE.rtWs = null;
+  }
 }
 
 // ---------- Action Items, MindMap, Edit, Chat, Glossary ----------

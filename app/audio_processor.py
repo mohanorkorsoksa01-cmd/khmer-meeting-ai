@@ -121,16 +121,77 @@ GEMINI_NATIVE_EXTS = {".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".webm", 
 INLINE_MAX_BYTES = 14 * 1024 * 1024  # ~14MB safe limit for fast Gemini inline bytes (zero file-upload round-trip)
 
 
+def _detect_natural_split_times(
+    ffmpeg: str,
+    input_path: str,
+    total_duration: float,
+    target_seg_sec: int,
+    window_sec: float = 45.0,
+) -> List[float]:
+    """
+    Silence-Aware Smart Splitter (Upgrade A1):
+    Scans for natural speaker pauses (silencedetect -34dB >= 0.4s) around each target boundary
+    (e.g., 10m, 20m, 30m) within +/-45s so fast continuous Khmer speech is NEVER chopped mid-word!
+    """
+    if total_duration <= target_seg_sec + 30:
+        return []
+    targets: List[float] = []
+    t = float(target_seg_sec)
+    while t < total_duration - 30.0:
+        targets.append(t)
+        t += float(target_seg_sec)
+    if not targets:
+        return []
+    try:
+        res = _sp_run(
+            [ffmpeg, "-i", str(input_path), "-vn", "-af", "silencedetect=noise=-34dB:d=0.4", "-f", "null", "-"],
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        pauses: List[float] = []
+        cur_start: Optional[float] = None
+        for line in (res.stderr or "").splitlines():
+            if "silence_start:" in line:
+                try:
+                    cur_start = float(line.split("silence_start:")[-1].strip().split()[0])
+                except Exception:
+                    cur_start = None
+            elif "silence_end:" in line:
+                try:
+                    s_end = float(line.split("silence_end:")[-1].strip().split()[0])
+                    mid = (cur_start + s_end) / 2.0 if cur_start is not None else s_end
+                    pauses.append(mid)
+                except Exception:
+                    pass
+                cur_start = None
+        if not pauses:
+            return []
+        chosen: List[float] = []
+        for tgt in targets:
+            cands = [p for p in pauses if abs(p - tgt) <= window_sec]
+            if cands:
+                best = min(cands, key=lambda p: abs(p - tgt))
+            else:
+                best = tgt
+            if not chosen or best > chosen[-1] + 60.0:
+                chosen.append(round(best, 2))
+        return chosen
+    except Exception:
+        return []
+
+
 def split_audio_to_chunks(
     input_path: str,
     output_dir: str,
     chunk_minutes: int = 15,
+    segment_seconds: Optional[int] = None,
 ) -> Tuple[List[Dict], float]:
     """
-    Ultra-fast adaptive splitter for ANY audio/video file (UNLIMITED hours ∞):
-    1) Zero-Split Instant Path (<0.05s): native audio <= 14MB & <= chunk_minutes -> NO FFmpeg needed!
-    2) Stream-Copy Turbo Path (~1-6s for 2-hour+ files, 10x-50x faster!): `-c:a copy` sized to <= 14MB/chunk!
-    3) Fast-Encode Fallback (video/wav/unusual codecs): `-c:a libmp3lame -b:a 48k -compression_level 9` (~4x faster!).
+    Ultra-fast Silence-Aware Adaptive Splitter for ANY audio/video file (UNLIMITED hours ∞):
+    1) Zero-Split Instant Path (<0.05s): native audio <= 14MB & <= segment_seconds -> NO FFmpeg needed!
+    2) Silence-Aware Stream-Copy Turbo Path (~1-6s for 2-hour+ files!): splits at natural speaker pauses!
+    3) Fast-Encode Fallback (video/wav/unusual codecs): `-c:a libmp3lame -b:a 48k -compression_level 9`.
     Returns (list of {chunk_index, file_path, start_sec, duration_sec}, total_duration).
     """
     out_dir = Path(output_dir)
@@ -141,7 +202,7 @@ def split_audio_to_chunks(
 
     ffmpeg, _ = get_ffmpeg_paths()
     total_duration = get_audio_duration(input_path)
-    segment_seconds = max(120, int(chunk_minutes) * 60)
+    segment_seconds = max(120, int(segment_seconds) if segment_seconds else int(chunk_minutes) * 60)
 
     # 1. Zero-Split Instant Path: small/medium native audio file goes straight to AI in < 0.05s!
     if (
@@ -227,6 +288,12 @@ def split_audio_to_chunks(
 
         copy_ext = ".ogg" if ext in (".oga", ".opus") else ext
         copy_pattern = str(out_dir / f"chunk_%06d{copy_ext}")
+        smart_times = _detect_natural_split_times(ffmpeg, input_path, total_duration, copy_seg_sec)
+        seg_flags = (
+            ["-segment_times", ",".join(str(x) for x in smart_times)]
+            if smart_times
+            else ["-segment_time", str(copy_seg_sec)]
+        )
         cmd_copy = [
             ffmpeg,
             "-y",
@@ -237,8 +304,7 @@ def split_audio_to_chunks(
             "copy",
             "-f",
             "segment",
-            "-segment_time",
-            str(copy_seg_sec),
+            *seg_flags,
             "-reset_timestamps",
             "1",
             copy_pattern,
@@ -249,6 +315,18 @@ def split_audio_to_chunks(
             if copy_files and all(cf.stat().st_size > 500 for cf in copy_files):
                 max_sz = max(cf.stat().st_size for cf in copy_files)
                 if max_sz <= 18 * 1024 * 1024:
+                    if smart_times and len(copy_files) == len(smart_times) + 1:
+                        bounds = [0.0] + smart_times + [max(total_duration, smart_times[-1] + 1.0)]
+                        out_list = [
+                            {
+                                "chunk_index": i,
+                                "file_path": str(cf),
+                                "start_sec": bounds[i],
+                                "duration_sec": max(1.0, bounds[i + 1] - bounds[i]),
+                            }
+                            for i, cf in enumerate(copy_files)
+                        ]
+                        return out_list, total_duration
                     return _build_chunk_list(copy_files, copy_seg_sec, total_duration)
             # Clean up partial copy files if fallback is needed
             for cf in copy_files:

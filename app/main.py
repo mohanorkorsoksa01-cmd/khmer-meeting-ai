@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import aiofiles
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
@@ -229,6 +229,8 @@ class SettingsUpdate(BaseModel):
     openai_model: Optional[str] = None
     elevenlabs_api_key: Optional[str] = None
     soniox_api_key: Optional[str] = None
+    custom_keyterms: Optional[str] = None
+    auto_send_telegram_report: Optional[str] = None
     telegram_bot_token: Optional[str] = None
     telegram_default_chat_id: Optional[str] = None
     telegram_api_id: Optional[str] = None
@@ -259,6 +261,13 @@ class LiveTextRequest(BaseModel):
     language: str = "km"
     auto_translate: bool = True
     duration_seconds: Optional[float] = None
+
+
+class TranscriptSegmentUpdate(BaseModel):
+    chunk_id: int
+    seg_idx: int
+    text: str
+    speaker: Optional[str] = None
 
 
 class TelegramTestRequest(BaseModel):
@@ -696,6 +705,201 @@ async def api_live_text(meeting_id: str, payload: LiveTextRequest):
     return {"ok": True, "khmer_text": khmer_text, "original_text": raw_text, "translated": translated}
 
 
+@app.patch("/api/meetings/{meeting_id}/transcript")
+async def api_update_transcript_segment(meeting_id: str, payload: TranscriptSegmentUpdate):
+    """Inline Transcript Editor (Upgrade A3): fix any misheard leader name or number before regenerating official Word/PDF."""
+    meeting = database.get_meeting(meeting_id)
+    if not meeting:
+        raise HTTPException(status_code=404, detail="រកមិនឃើញកិច្ចប្រជុំនេះទេ។")
+    ok = database.update_transcript_segment(
+        meeting_id=meeting_id,
+        chunk_id=payload.chunk_id,
+        seg_idx=payload.seg_idx,
+        new_text=payload.text,
+        new_speaker=payload.speaker,
+    )
+    if not ok:
+        raise HTTPException(status_code=400, detail="មិនអាចកែសម្រួលឃ្លានេះបានទេ។")
+    return {"ok": True, "meeting": database.get_meeting(meeting_id)}
+
+
+@app.websocket("/ws/live/{meeting_id}")
+async def ws_live_realtime_captions(websocket: WebSocket, meeting_id: str):
+    """
+    Pro Realtime WebSocket Live Captions (Upgrade A4 — works on iPhone Safari, Android, Chrome, Edge!):
+    - Soniox API key configured -> true <0.5s WebSocket streaming (`wss://stt-rt.soniox.com/transcribe-websocket`)
+    - ElevenLabs API key configured -> smooth 5-second PCM WAV bursts to Scribe v2
+    - No Pro STT key -> signals `{"mode": "browser"}` and closes cleanly with zero errors!
+    """
+    token = websocket.cookies.get(security.COOKIE_NAME)
+    if not security.verify_session_token(token):
+        await websocket.close(code=4401)
+        return
+    meeting = database.get_meeting(meeting_id)
+    if not meeting:
+        await websocket.close(code=4404)
+        return
+
+    await websocket.accept()
+    settings = config.get_effective_settings()
+    soniox_key = (settings.get("soniox_api_key") or "").strip()
+    el_key = (settings.get("elevenlabs_api_key") or "").strip()
+
+    if not soniox_key and not el_key:
+        await websocket.send_json({"mode": "browser", "ready": False})
+        await websocket.close()
+        return
+
+    # Mode 1: Soniox True <0.5s Realtime WebSocket Streaming
+    if soniox_key:
+        try:
+            import json as _json
+            import websockets
+
+            keyterms = ai_engine._get_custom_keyterms_list(settings)
+            init_cfg: Dict[str, Any] = {
+                "api_key": soniox_key,
+                "model": "stt-rt-preview",
+                "audio_format": "pcm_s16le",
+                "sample_rate": 16000,
+                "num_channels": 1,
+                "language_hints": ["km", "en"],
+                "enable_speaker_diarization": True,
+                "enable_endpoint_detection": True,
+            }
+            if keyterms:
+                init_cfg["context"] = ", ".join(keyterms[:50])
+
+            await websocket.send_json({"mode": "soniox_rt", "ready": True})
+            async with websockets.connect("wss://stt-rt.soniox.com/transcribe-websocket", open_timeout=15) as upstream:
+                await upstream.send(_json.dumps(init_cfg))
+                t0 = asyncio.get_running_loop().time()
+
+                async def _client_to_upstream():
+                    try:
+                        while True:
+                            msg = await websocket.receive()
+                            if msg.get("bytes"):
+                                await upstream.send(msg["bytes"])
+                            elif msg.get("text") == "STOP":
+                                await upstream.send("")
+                                break
+                    except WebSocketDisconnect:
+                        try:
+                            await upstream.send("")
+                        except Exception:
+                            pass
+
+                async def _upstream_to_client():
+                    final_buf: List[str] = []
+                    cur_spk = "1"
+                    try:
+                        async for raw in upstream:
+                            data = _json.loads(raw)
+                            tokens = data.get("tokens") or []
+                            interim_parts: List[str] = []
+                            for tk in tokens:
+                                txt = str(tk.get("text") or "")
+                                if tk.get("speaker"):
+                                    cur_spk = str(tk.get("speaker"))
+                                if tk.get("is_final"):
+                                    final_buf.append(txt)
+                                else:
+                                    interim_parts.append(txt)
+                            interim_txt = "".join(interim_parts).strip()
+                            if interim_txt:
+                                await websocket.send_json({"type": "interim", "text": interim_txt, "speaker": f"Speaker {cur_spk}"})
+                            committed = "".join(final_buf).strip()
+                            if committed and (len(committed) >= 45 or committed.endswith(("។", ".", "?", "!")) or data.get("finished")):
+                                elapsed = max(0.0, asyncio.get_running_loop().time() - t0)
+                                ts = audio_processor.format_timestamp(elapsed)
+                                database.append_live_text_segment(
+                                    meeting_id=meeting_id,
+                                    start_str=ts,
+                                    end_str=ts,
+                                    speaker_key=f"Speaker {cur_spk}",
+                                    role="វាគ្មិន",
+                                    text=ai_engine.sanitize_khmer_text(committed),
+                                    language="km",
+                                )
+                                await websocket.send_json({"type": "final", "start": ts, "speaker": f"Speaker {cur_spk}", "text": committed})
+                                final_buf.clear()
+                    except Exception:
+                        pass
+
+                await asyncio.gather(_client_to_upstream(), _upstream_to_client(), return_exceptions=True)
+            return
+        except Exception as exc:
+            logger.warning("Soniox Realtime WS fallback: %s", exc)
+            try:
+                await websocket.send_json({"mode": "browser", "ready": False, "error": str(exc)[:120]})
+                await websocket.close()
+            except Exception:
+                pass
+            return
+
+    # Mode 2: ElevenLabs Scribe v2 Low-Latency Streaming Bursts (every ~5s of 16kHz PCM16)
+    import io as _io
+    import tempfile as _tf
+    import wave as _wave
+
+    await websocket.send_json({"mode": "elevenlabs_rt", "ready": True})
+    pcm_buf = bytearray()
+    t0 = asyncio.get_running_loop().time()
+    CHUNK_BYTES = 16000 * 2 * 5  # 5 seconds @ 16kHz mono 16-bit PCM
+
+    async def _flush_el_pcm(raw_pcm: bytes, start_s: float):
+        if len(raw_pcm) < 16000:
+            return
+        try:
+            with _tf.TemporaryDirectory() as td:
+                wp = Path(td) / "rt.wav"
+                with _wave.open(str(wp), "wb") as wf:
+                    wf.setnchannels(1)
+                    wf.setsampwidth(2)
+                    wf.setframerate(16000)
+                    wf.writeframes(raw_pcm)
+                if await asyncio.to_thread(audio_processor.is_audio_silent, str(wp)):
+                    return
+                res = await asyncio.to_thread(ai_engine._transcribe_chunk_elevenlabs, str(wp), start_s, settings)
+                for sg in (res.get("segments") or []):
+                    txt = (sg.get("text") or "").strip()
+                    if not txt:
+                        continue
+                    ts = audio_processor.format_timestamp(start_s)
+                    spk = sg.get("speaker") or "Speaker 1"
+                    database.append_live_text_segment(
+                        meeting_id=meeting_id,
+                        start_str=ts,
+                        end_str=ts,
+                        speaker_key=spk,
+                        role="វាគ្មិន",
+                        text=txt,
+                        language="km",
+                    )
+                    await websocket.send_json({"type": "final", "start": ts, "speaker": spk, "text": txt})
+        except Exception as exc:
+            logger.warning("ElevenLabs RT burst error: %s", exc)
+
+    try:
+        while True:
+            msg = await websocket.receive()
+            if msg.get("bytes"):
+                pcm_buf.extend(msg["bytes"])
+                if len(pcm_buf) >= CHUNK_BYTES:
+                    batch = bytes(pcm_buf)
+                    pcm_buf.clear()
+                    cur_s = max(0.0, asyncio.get_running_loop().time() - t0 - 5.0)
+                    asyncio.create_task(_flush_el_pcm(batch, cur_s))
+            elif msg.get("text") == "STOP":
+                if len(pcm_buf) >= 16000:
+                    cur_s = max(0.0, asyncio.get_running_loop().time() - t0)
+                    await _flush_el_pcm(bytes(pcm_buf), cur_s)
+                break
+    except WebSocketDisconnect:
+        pass
+
+
 @app.post("/api/meetings/{meeting_id}/live/finalize")
 async def api_live_finalize(
     meeting_id: str,
@@ -865,9 +1069,12 @@ def _finalize_meeting_bg(meeting_id: str) -> None:
 
         finished = ai_engine.synthesize_official_report(meeting_id)
 
-        # If uploaded via Telegram >20MB Smart Bridge, automatically send finished report + Word + PDF back to Telegram!
+        # Auto-send finished Word + PDF report to Telegram Cloud (explicit chat OR owner permanent archive!)
+        eff_tg = config.get_effective_settings()
         tg_cid = (meeting.get("telegram_chat_id") or "").strip()
-        if tg_cid and finished and finished.get("status") == "completed":
+        if not tg_cid and (eff_tg.get("auto_send_telegram_report") or "1") != "0":
+            tg_cid = (eff_tg.get("telegram_default_chat_id") or "").strip()
+        if tg_cid and (eff_tg.get("telegram_bot_token") or "").strip() and finished and finished.get("status") == "completed":
             try:
                 asyncio.run(telegram_bot.send_report_to_telegram(meeting_id, chat_id=tg_cid, mode="full"))
             except Exception as tg_exc:
@@ -1110,9 +1317,12 @@ def _process_uploaded_audio_bg(meeting_id: str, upload_path: str) -> None:
         )
         finished = ai_engine.synthesize_official_report(meeting_id)
 
-        # If uploaded via Telegram >20MB Smart Bridge, automatically send finished report + Word + PDF back to Telegram!
+        # Auto-send finished Word + PDF report to Telegram Cloud (explicit chat OR owner permanent archive!)
+        eff_tg = config.get_effective_settings()
         tg_cid = (meeting.get("telegram_chat_id") or "").strip()
-        if tg_cid and finished and finished.get("status") == "completed":
+        if not tg_cid and (eff_tg.get("auto_send_telegram_report") or "1") != "0":
+            tg_cid = (eff_tg.get("telegram_default_chat_id") or "").strip()
+        if tg_cid and (eff_tg.get("telegram_bot_token") or "").strip() and finished and finished.get("status") == "completed":
             try:
                 asyncio.run(telegram_bot.send_report_to_telegram(meeting_id, chat_id=tg_cid, mode="full"))
             except Exception as tg_exc:

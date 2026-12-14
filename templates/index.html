@@ -508,7 +508,12 @@
                 </div>
                 <audio id="meetingAudioPlayer" controls preload="none" style="width:100%;height:38px;"></audio>
               </div>
-              <div class="card-title"><i data-lucide="messages-square" class="ic" style="color:var(--indigo);"></i> កំណត់ត្រាសម្លេងខ្មែរ (និងអត្ថបទដើមអង់គ្លេសបើមានបកប្រែ)</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                <div class="card-title" style="margin:0;"><i data-lucide="messages-square" class="ic" style="color:var(--indigo);"></i> កំណត់ត្រាសម្លេងខ្មែរ (ចុច ▶ ស្តាប់ចំវិនាទី • ចុច ✏️ កែពាក្យខុសផ្ទាល់)</div>
+                <button class="btn btn-gold btn-sm" onclick="regenerateCurrentReport()" title="បង្កើតរបាយការណ៍ទាំង ៣ កម្រិតឡើងវិញដោយផ្អែកលើអត្ថបទដែលបានកែ">
+                  <i data-lucide="refresh-cw" class="ic-sm"></i> បង្កើតរបាយការណ៍ឡើងវិញពីអត្ថបទកែ
+                </button>
+              </div>
               <input id="searchTranscript" class="input" style="margin-bottom:10px;" placeholder="ស្វែងរកពាក្យក្នុងសម្លេង..." oninput="renderTranscriptList()" />
               <div class="transcript-list" id="detailTranscriptList"></div>
             </div>
@@ -606,7 +611,11 @@
             </select>
           </div>
           <div class="form-group"><label class="form-label">ElevenLabs API Key — Scribe v2 ស្តាប់ខ្មែរកម្រិត Pro + បំបែកអ្នកនិយាយ</label><input id="setElevenLabsKey" type="password" class="input" placeholder="sk_... (យកពី elevenlabs.io → API Keys)" /></div>
-          <div class="form-group"><label class="form-label">Soniox API Key — ស្តាប់ខ្មែរ-អង់គ្លេសកម្រិត Pro (~$0.10/ម៉ោង)</label><input id="setSonioxKey" type="password" class="input" placeholder="យកពី console.soniox.com" /></div>
+          <div class="form-group"><label class="form-label">Soniox API Key — ស្តាប់ខ្មែរ-អង់គ្លេសកម្រិត Pro + Realtime WebSocket (~$0.10/ម៉ោង)</label><input id="setSonioxKey" type="password" class="input" placeholder="យកពី console.soniox.com" /></div>
+          <div class="form-group">
+            <label class="form-label">ឈ្មោះថ្នាក់ដឹកនាំ / នាយកដ្ឋាន / ពាក្យជំនាញ (Keyterms Boost — បំបែកដោយសញ្ញា , ឬចុះបន្ទាត់)</label>
+            <textarea id="setCustomKeyterms" class="textarea" rows="3" placeholder="ឧ. ឯកឧត្តម សុខ ចាន់, អគ្គនាយកដ្ឋានសវនកម្មផ្ទៃក្នុង, ក្រសួងសេដ្ឋកិច្ច និងហិរញ្ញវត្ថុ, KPI, MoU..."></textarea>
+          </div>
           <div class="form-group"><label class="form-label">OpenAI API Key (ជម្រើសបន្ថែម)</label><input id="setOpenaiKey" type="password" class="input" placeholder="sk-..." /></div>
           <div class="form-group">
             <label class="form-label">ម៉ូដែល OpenAI</label>
@@ -640,7 +649,13 @@
               <button class="btn btn-gold btn-sm" onclick="autoDetectTelegramChat()"><i data-lucide="search" class="ic-sm"></i> រក Chat ID</button>
               <button class="btn btn-success btn-sm" onclick="testTelegramBot()"><i data-lucide="check-circle" class="ic-sm"></i> សាកល្បង</button>
             </div>
-            <div id="tgDetectedChats" style="margin-top:8px;"></div>
+              <div id="tgDetectedChats" style="margin-top:8px;"></div>
+          </div>
+          <div class="form-group">
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--navy);cursor:pointer;">
+              <input id="setAutoTgReport" type="checkbox" checked />
+              ✈️ បម្រុងទុកសម្លេងដើម + ផ្ញើរបាយការណ៍ Word &amp; PDF ចូល Telegram ស្វ័យប្រវត្តិពេលរួចរាល់ (មិនដែលបាត់ទិន្នន័យ!)
+            </label>
           </div>
         </div>
       </div>
@@ -800,6 +815,6 @@
 </nav>
 
 <div id="toast"></div>
-<script src="/static/js/app.js?v=pro16"></script>
+<script src="/static/js/app.js?v=pro20"></script>
 </body>
 </html>

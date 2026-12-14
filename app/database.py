@@ -16,6 +16,10 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "gemini_model": "gemini-3.5-flash",
     "openai_api_key": "",
     "openai_model": "gpt-4o",
+    "elevenlabs_api_key": "",
+    "soniox_api_key": "",
+    "custom_keyterms": "",
+    "auto_send_telegram_report": "1",
     "telegram_bot_token": "",
     "telegram_default_chat_id": "",
     "telegram_api_id": "",
@@ -400,12 +404,14 @@ def get_meeting(meeting_id: str) -> Optional[Dict[str, Any]]:
             segs = json.loads(c["transcript_json"] or "[]")
         except json.JSONDecodeError:
             segs = []
-        for seg in segs:
+        for local_idx, seg in enumerate(segs):
             s_key = seg.get("speaker", "Speaker 1")
             sp = speaker_map.get(s_key)
             transcript.append(
                 {
+                    "chunk_id": c["id"],
                     "chunk_index": c["chunk_index"],
+                    "seg_idx": local_idx,
                     "start": seg.get("start", ""),
                     "end": seg.get("end", ""),
                     "speaker_key": s_key,
@@ -427,6 +433,43 @@ def get_meeting(meeting_id: str) -> Optional[Dict[str, Any]]:
     meeting["action_items"] = [dict(a) for a in actions]
     meeting["chunks_count"] = len(chunks)
     return meeting
+
+
+def update_transcript_segment(
+    meeting_id: str,
+    chunk_id: int,
+    seg_idx: int,
+    new_text: str,
+    new_speaker: Optional[str] = None,
+) -> bool:
+    """Updates one exact transcript sentence inline so user fixes misheard names/numbers before report export."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id, transcript_json FROM chunks WHERE id = ? AND meeting_id = ?",
+            (chunk_id, meeting_id),
+        ).fetchone()
+        if not row:
+            return False
+        try:
+            segs = json.loads(row["transcript_json"] or "[]")
+        except json.JSONDecodeError:
+            return False
+        if not isinstance(segs, list) or seg_idx < 0 or seg_idx >= len(segs):
+            return False
+        if not isinstance(segs[seg_idx], dict):
+            return False
+        segs[seg_idx]["text"] = new_text.strip()
+        if new_speaker is not None and new_speaker.strip():
+            segs[seg_idx]["speaker"] = new_speaker.strip()
+        conn.execute(
+            "UPDATE chunks SET transcript_json = ? WHERE id = ?",
+            (json.dumps(segs, ensure_ascii=False), chunk_id),
+        )
+        conn.execute(
+            "UPDATE meetings SET updated_at = ? WHERE id = ?",
+            (now_iso(), meeting_id),
+        )
+        return True
 
 
 def list_meetings(limit: int = 100) -> List[Dict[str, Any]]:

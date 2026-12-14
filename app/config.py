@@ -55,6 +55,8 @@ def sync_env_to_db() -> None:
         "OPENAI_API_KEY": "openai_api_key",
         "SONIOX_API_KEY": "soniox_api_key",
         "ELEVENLABS_API_KEY": "elevenlabs_api_key",
+        "CUSTOM_KEYTERMS": "custom_keyterms",
+        "AUTO_SEND_TELEGRAM_REPORT": "auto_send_telegram_report",
         "TELEGRAM_BOT_TOKEN": "telegram_bot_token",
         "TELEGRAM_DEFAULT_CHAT_ID": "telegram_default_chat_id",
         "TELEGRAM_API_ID": "telegram_api_id",
@@ -90,6 +92,10 @@ def get_effective_settings() -> dict:
         s["soniox_api_key"] = os.getenv("SONIOX_API_KEY", "").strip()
     if not s.get("elevenlabs_api_key"):
         s["elevenlabs_api_key"] = os.getenv("ELEVENLABS_API_KEY", "").strip()
+    if not s.get("custom_keyterms"):
+        s["custom_keyterms"] = os.getenv("CUSTOM_KEYTERMS", "").strip()
+    if not s.get("auto_send_telegram_report"):
+        s["auto_send_telegram_report"] = os.getenv("AUTO_SEND_TELEGRAM_REPORT", "1").strip() or "1"
     if not s.get("telegram_bot_token"):
         s["telegram_bot_token"] = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     if not s.get("telegram_default_chat_id"):
