@@ -1126,6 +1126,67 @@ def _transcribe_chunk_openai(
     return _extract_json(chat.choices[0].message.content or "")
 
 
+def get_active_asr_info(settings: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    """Returns 100% honest active Khmer speech-to-text engine info (NEVER exaggerates free mode)."""
+    s = settings or config.get_effective_settings()
+    if (s.get("soniox_api_key") or "").strip():
+        return {
+            "engine_id": "soniox",
+            "tier": "pro",
+            "label_km": "Pro: Soniox Khmer+EN (បំបែកអ្នកនិយាយ)",
+            "warning_km": "",
+        }
+    if (s.get("elevenlabs_api_key") or "").strip():
+        return {
+            "engine_id": "elevenlabs",
+            "tier": "pro",
+            "label_km": "Pro: ElevenLabs Scribe v2 (បំបែកអ្នកនិយាយ)",
+            "warning_km": "",
+        }
+    from app import krama_asr
+    if krama_asr.is_available():
+        return {
+            "engine_id": "krama",
+            "tier": "offline",
+            "label_km": "Offline: Krama Khmer 1,568h",
+            "warning_km": "ម៉ាស៊ីន Offline ឥតគិតថ្លៃ (~80-85%) — បើចង់បានភាពត្រឹមត្រូវ 95%+ សម្រាប់សម្លេងឆ្ងាយ/និយាយលឿន សូមបញ្ចូល ElevenLabs ឬ Soniox Key ក្នុង «ការកំណត់»។",
+        }
+    return {
+        "engine_id": "google_free",
+        "tier": "basic",
+        "label_km": "Basic Free (Google Speech មូលដ្ឋាន)",
+        "warning_km": "⚠️ កំពុងប្រើម៉ាស៊ីនស្តាប់ឥតគិតថ្លៃកម្រិតមូលដ្ឋាន (អាចស្តាប់ខុសច្រើនលើសម្លេងឆ្ងាយ ឬនិយាយលឿន)! សូមបញ្ចូល ElevenLabs API Key (មាន ~30 នាទី/ខែ ឥតគិតថ្លៃ) ឬ Soniox Key ក្នុង «ការកំណត់» ដើម្បីទទួលបានភាពត្រឹមត្រូវខ្ពស់!",
+    }
+
+
+def _enhance_audio_for_pro_stt(file_path: str, tmp_dir: Path) -> str:
+    """
+    Broadcast Far-Field & Rapid-Speech Voice Conditioning before Pro STT (Soniox / ElevenLabs):
+    - Removes low rumble (<80Hz) & harsh hiss (>7.6kHz)
+    - Gently denoises meeting room echo/AC fan (`afftdn=nf=-25`)
+    - Levels quiet far-field speakers (-25dB) and loud close speakers smoothly (`dynaudnorm`)
+    - Prevents clipping (`alimiter=-1.5dB`) so rapid Khmer consonants stay crisp!
+    """
+    ffmpeg, _ = get_ffmpeg_paths()
+    if not ffmpeg or not Path(file_path).is_file():
+        return file_path
+    out_mp3 = tmp_dir / "pro_stt_enhanced.mp3"
+    _nw = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    cmd = [
+        ffmpeg, "-y", "-i", str(file_path), "-vn",
+        "-af", "highpass=f=80,lowpass=f=7600,afftdn=nf=-25,dynaudnorm=f=150:g=15:p=0.90,alimiter=limit=-1.5dB",
+        "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "64k",
+        str(out_mp3),
+    ]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=180, creationflags=_nw)
+        if r.returncode == 0 and out_mp3.is_file() and out_mp3.stat().st_size > 500:
+            return str(out_mp3)
+    except Exception:
+        pass
+    return file_path
+
+
 def _transcribe_chunk_soniox(
     file_path: str,
     start_sec: float,
@@ -1143,13 +1204,15 @@ def _transcribe_chunk_soniox(
         return {}
     base = "https://api.soniox.com/v1"
     headers = {"Authorization": f"Bearer {api_key}"}
-    src = Path(file_path)
     file_id = ""
     transcription_id = ""
-    with httpx.Client(headers=headers, timeout=120.0) as client:
+    with httpx.Client(headers=headers, timeout=180.0) as client:
         try:
-            with src.open("rb") as af:
-                up = client.post(f"{base}/files", files={"file": (src.name, af, "application/octet-stream")})
+            with tempfile.TemporaryDirectory() as tmpdir:
+                enh_path = _enhance_audio_for_pro_stt(file_path, Path(tmpdir))
+                src = Path(enh_path)
+                with src.open("rb") as af:
+                    up = client.post(f"{base}/files", files={"file": (src.name, af, "application/octet-stream")})
             up.raise_for_status()
             file_id = up.json().get("id", "")
             if not file_id:
@@ -1280,14 +1343,22 @@ def _transcribe_chunk_elevenlabs(
     api_key = (settings.get("elevenlabs_api_key") or "").strip()
     if not api_key:
         return {}
-    src = Path(file_path)
-    with httpx.Client(headers={"xi-api-key": api_key}, timeout=120.0) as client:
-        with src.open("rb") as af:
-            r = client.post(
-                "https://api.elevenlabs.io/v1/speech-to-text",
-                data={"model_id": "scribe_v2", "language_code": "khm", "diarize": "true"},
-                files={"file": (src.name, af, "application/octet-stream")},
-            )
+    with httpx.Client(headers={"xi-api-key": api_key}, timeout=180.0) as client:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            enh_path = _enhance_audio_for_pro_stt(file_path, Path(tmpdir))
+            src = Path(enh_path)
+            with src.open("rb") as af:
+                r = client.post(
+                    "https://api.elevenlabs.io/v1/speech-to-text",
+                    data={
+                        "model_id": "scribe_v2",
+                        "language_code": "khm",
+                        "diarize": "true",
+                        "timestamps_granularity": "word",
+                        "tag_audio_events": "false",
+                    },
+                    files={"file": (src.name, af, "audio/mpeg")},
+                )
         r.raise_for_status()
         payload = r.json()
         words = payload.get("words") or []

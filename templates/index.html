@@ -117,6 +117,9 @@
         </div>
       </div>
 
+      <!-- Honest Active Speech Engine Status Banner -->
+      <div id="liveAsrBanner" class="card" style="display:none;padding:10px 14px;margin-bottom:12px;font-size:12.8px;"></div>
+
       <!-- Studio Hero Card -->
       <div class="studio-hero">
         <div class="studio-top">
@@ -156,7 +159,7 @@
             <div id="recBadge" style="display:none;" class="rec-pulse">
               <span class="rec-dot"></span> <span id="recBadgeText">កំពុងថតសម្លេងផ្ទាល់ (មិនកំណត់ម៉ោង ∞ • Auto-Save)</span>
             </div>
-            <span id="micSignalPill" class="pill pill-ok" style="display:none;font-size:11.5px;">🟢 សម្លេងច្បាស់ល្អ</span>
+            <span id="micSignalPill" class="pill pill-ok" style="display:none;font-size:11.5px;">🟢 សញ្ញាមីក្រូហ្វូនល្អ</span>
           </div>
           <div class="rec-timer" id="recTimer">00:00:00</div>
           <div style="font-size:12.5px;color:#bfdbfe;" id="recChunkStatus">
@@ -225,6 +228,8 @@
       </details>
 
       <!-- Live Feed + Live AI Notepad -->
+      <div id="uploadAsrBanner" class="card" style="display:none;padding:10px 14px;margin-bottom:12px;font-size:12.8px;"></div>
+
       <div class="grid-2">
         <div class="card">
           <div class="card-title" style="justify-content:space-between;flex-wrap:wrap;gap:6px;">
@@ -272,6 +277,8 @@
         </div>
       </div>
 
+      <div id="uploadAsrBanner" class="card" style="display:none;padding:10px 14px;margin-bottom:12px;font-size:12.8px;"></div>
+
       <div class="grid-2">
         <div class="card">
           <div class="card-title"><i data-lucide="file-sliders" class="ic" style="color:var(--indigo);"></i> ១. ជ្រើសរើសប្រភេទ និងព័ត៌មានកម្មវិធី</div>
@@ -294,7 +301,9 @@
             <label class="form-label">ចំណងជើង / ប្រធានបទ *</label>
             <input id="upTitle" class="input" placeholder="ឧ. សិក្ខាសាលាផ្សព្វផ្សាយផែនការយុទ្ធសាស្ត្រ..." />
           </div>
-          <div class="grid-2">
+          <div id="uploadAsrBanner" class="card" style="display:none;padding:10px 14px;margin-bottom:12px;font-size:12.8px;"></div>
+
+      <div class="grid-2">
             <div class="form-group"><label class="form-label">ក្រសួង / ស្ថាប័ន</label><input id="upMinistry" class="input" /></div>
             <div class="form-group"><label class="form-label">អង្គភាព / នាយកដ្ឋាន</label><input id="upDept" class="input" /></div>
             <div class="form-group"><label class="form-label">អធិបតី / អ្នកដឹកនាំ</label><input id="upChair" class="input" placeholder="ឧ. ឯកឧត្តម ប្រធាន..." /></div>
@@ -408,7 +417,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
           <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#14532d;">
             <i data-lucide="shield-check" class="ic" style="color:#16a34a;"></i>
-            <span id="detFidelityTitle">ផ្ទៀងផ្ទាត់ ១០០% ធៀបនឹងសម្លេងដើម (Audio Grounding)</span>
+            <span id="detFidelityTitle">ផ្ទៀងផ្ទាត់ធៀបនឹងអត្ថបទដែលបានស្តាប់</span>
           </div>
           <span id="detFidelityStats" class="pill pill-light-ok"></span>
         </div>
@@ -516,7 +525,9 @@
         </div>
 
         <div id="tab-edit" class="tab-panel">
-          <div class="grid-2">
+          <div id="uploadAsrBanner" class="card" style="display:none;padding:10px 14px;margin-bottom:12px;font-size:12.8px;"></div>
+
+      <div class="grid-2">
             <div class="form-group"><label class="form-label">ចំណងជើង</label><input id="edTitle" class="input" /></div>
             <div class="form-group">
               <label class="form-label">ប្រភេទកម្មវិធី</label>
@@ -573,6 +584,8 @@
         <button class="btn btn-primary" onclick="saveSettings()"><i data-lucide="save" class="ic-sm"></i> រក្សាទុកការកំណត់ទាំងអស់</button>
       </div>
 
+      <div id="uploadAsrBanner" class="card" style="display:none;padding:10px 14px;margin-bottom:12px;font-size:12.8px;"></div>
+
       <div class="grid-2">
         <div class="card">
           <div class="card-title"><i data-lucide="cpu" class="ic" style="color:var(--indigo);"></i> ១. ការកំណត់ម៉ាស៊ីន AI (Gemini Pro &amp; OpenAI)</div>
@@ -585,7 +598,7 @@
           </div>
           <div class="form-group"><label class="form-label">Google Gemini API Key</label><input id="setGeminiKey" type="password" class="input" placeholder="AIza... ឬ AQ..." /></div>
           <div class="form-group">
-            <label class="form-label">ម៉ូដែល Gemini (បានផ្ទៀងផ្ទាត់ដំណើរការ ១០០%)</label>
+            <label class="form-label">ម៉ូដែល Gemini (សម្រាប់សំយោគរបាយការណ៍)</label>
             <select id="setGeminiModel" class="select">
               <option value="gemini-3.5-flash">gemini-3.5-flash (ណែនាំ — ស្តាប់ខ្មែរ-អង់គ្លេស &amp; បកប្រែល្អបំផុត)</option>
               <option value="gemini-3.8-flash">gemini-3.8-flash (ជំនាន់ថ្មីបំផុត ឆ្លាតវៃខ្លាំង)</option>
@@ -614,7 +627,9 @@
             </div>
           </div>
           <div class="form-group"><label class="form-label">Telegram Bot Token</label><input id="setTgToken" type="text" class="input" placeholder="1234567890:AAF..." /></div>
-          <div class="grid-2">
+          <div id="uploadAsrBanner" class="card" style="display:none;padding:10px 14px;margin-bottom:12px;font-size:12.8px;"></div>
+
+      <div class="grid-2">
             <div class="form-group"><label class="form-label">Telegram API ID (ដោះសោ 2GB–4GB+ / ∞ GB ឥតគិតថ្លៃ)</label><input id="setTgApiId" type="text" class="input" placeholder="យកពី my.telegram.org/apps" /></div>
             <div class="form-group"><label class="form-label">Telegram API Hash (ដោះសោ 2GB–4GB+ / ∞ GB)</label><input id="setTgApiHash" type="password" class="input" placeholder="32-char api_hash..." /></div>
           </div>
@@ -632,7 +647,9 @@
 
       <div class="card">
         <div class="card-title"><i data-lucide="landmark" class="ic" style="color:var(--indigo);"></i> ៣. ក្បាលរបាយការណ៍រដ្ឋបាលផ្លូវការកម្ពុជា និងហត្ថលេខាលំនាំដើម</div>
-        <div class="grid-2">
+        <div id="uploadAsrBanner" class="card" style="display:none;padding:10px 14px;margin-bottom:12px;font-size:12.8px;"></div>
+
+      <div class="grid-2">
           <div class="form-group"><label class="form-label">ក្រសួង / ស្ថាប័នលំនាំដើម</label><input id="setMinistry" class="input" /></div>
           <div class="form-group"><label class="form-label">អគ្គនាយកដ្ឋាន / នាយកដ្ឋានលំនាំដើម</label><input id="setDept" class="input" /></div>
           <div class="form-group"><label class="form-label">ទីកន្លែងប្រជុំលំនាំដើម</label><input id="setLoc" class="input" /></div>
@@ -646,7 +663,9 @@
 
       <div class="card">
         <div class="card-title"><i data-lucide="shield-alert" class="ic" style="color:var(--danger);"></i> ៤. សុវត្ថិភាព និងប្តូរពាក្យសម្ងាត់ (ការពារគ្រប់ឧបករណ៍ &amp; Telegram Bot)</div>
-        <div class="grid-2">
+        <div id="uploadAsrBanner" class="card" style="display:none;padding:10px 14px;margin-bottom:12px;font-size:12.8px;"></div>
+
+      <div class="grid-2">
           <div class="form-group"><label class="form-label">ពាក្យសម្ងាត់បច្ចុប្បន្ន</label><input id="pwCurrent" type="password" class="input" placeholder="បញ្ចូលពាក្យសម្ងាត់ចាស់..." /></div>
           <div class="form-group"><label class="form-label">ពាក្យសម្ងាត់ថ្មី</label><input id="pwNew" type="password" class="input" placeholder="បញ្ចូលពាក្យសម្ងាត់ថ្មី..." /></div>
         </div>
@@ -749,13 +768,22 @@
         <div id="studioEditStatus" style="margin-top:8px;font-size:12.5px;color:var(--indigo);font-weight:600;"></div>
       </div>
 
-      <!-- Saved Recordings Vault List -->
+      <!-- Saved Recordings Vault List (Server) -->
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-          <div class="card-title" style="margin:0;"><i data-lucide="disc-3" class="ic" style="color:var(--indigo);"></i> បញ្ជីសម្លេងដែលបានរក្សាទុកទាំងអស់ (Live + Upload + Telegram)</div>
+          <div class="card-title" style="margin:0;"><i data-lucide="disc-3" class="ic" style="color:var(--indigo);"></i> បញ្ជីសម្លេងលើ Server (Live + Upload + Telegram)</div>
           <input id="studioSearchInput" class="input" style="max-width:260px;font-size:13px;" placeholder="🔍 ស្វែងរកសម្លេង..." oninput="renderStudioVaultList()" />
         </div>
         <div id="studioVaultList"></div>
+      </div>
+
+      <!-- Persistent Browser IndexedDB Safe Vault (Survives Server Restart / Offline!) -->
+      <div class="card" style="border-color:#93c5fd;background:linear-gradient(180deg,#f8fafc,#ffffff);">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+          <div class="card-title" style="margin:0;"><i data-lucide="shield-check" class="ic" style="color:#16a34a;"></i> ឃ្លាំងសម្លេងរក្សាទុកអចិន្ត្រៃយ៍ក្នុងឧបករណ៍នេះ (មិនដែលបាត់ទោះ Server Restart!)</div>
+          <span class="pill pill-light-ok" style="font-size:11.5px;">💾 + បម្រុងទុកស្វ័យប្រវត្តិចូល Telegram Cloud</span>
+        </div>
+        <div id="localAudioVaultList" style="font-size:13px;color:var(--muted);">កំពុងពិនិត្យឃ្លាំងសម្លេងក្នុងឧបករណ៍...</div>
       </div>
     </section>
 
@@ -772,6 +800,6 @@
 </nav>
 
 <div id="toast"></div>
-<script src="/static/js/app.js?v=pro15"></script>
+<script src="/static/js/app.js?v=pro16"></script>
 </body>
 </html>

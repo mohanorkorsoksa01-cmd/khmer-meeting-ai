@@ -1495,3 +1495,78 @@ async def send_report_to_telegram(
                 )
 
     return {"ok": True, "chat_id": target_chat, "docx": docx_path.name, "pdf": pdf_path.name if pdf_path else None}
+
+
+async def backup_audio_to_telegram(
+    audio_path: str,
+    title: str = "សម្លេងកិច្ចប្រជុំ",
+    duration_seconds: float = 0.0,
+    chat_id: Optional[str] = None,
+) -> Dict[str, object]:
+    """
+    Permanent Zero-Loss Cloud Audio Archive:
+    Automatically sends every recorded/uploaded meeting audio to the owner's Telegram Bot chat
+    so it can be played and downloaded ANYTIME, ANYWHERE — even if Render Free restarts!
+    """
+    src = Path(audio_path)
+    if not src.is_file() or src.stat().st_size < 500:
+        return {"ok": False, "reason": "file_missing"}
+
+    settings = config.get_effective_settings()
+    token = (settings.get("telegram_bot_token") or "").strip()
+    target_chat = (chat_id or settings.get("telegram_default_chat_id") or "").strip()
+    if not token or not target_chat:
+        return {"ok": False, "reason": "telegram_not_configured"}
+
+    size_mb = src.stat().st_size / (1024 * 1024)
+    dur_txt = audio_processor.format_duration_km(duration_seconds) if duration_seconds > 0 else "—"
+    caption = (
+        f"💾 រក្សាទុកសម្លេងដើមអចិន្ត្រៃយ៍ (Permanent Audio Backup)\n"
+        f"📋 {title[:180]}\n"
+        f"⏱️ រយៈពេល៖ {dur_txt} • ទំហំ៖ {size_mb:.2f} MB\n"
+        f"🎧 បងអាចចុចស្តាប់ ឬទាញយកសម្លេងដើមនេះបានគ្រប់ពេលវេលា!"
+    )
+
+    # Fast Bot API sendAudio for files <= 48 MB
+    if src.stat().st_size <= 48 * 1024 * 1024:
+        api_base = f"https://api.telegram.org/bot{token}"
+        async with httpx.AsyncClient(timeout=180.0) as client:
+            with src.open("rb") as f:
+                r = await client.post(
+                    f"{api_base}/sendAudio",
+                    data={
+                        "chat_id": target_chat,
+                        "caption": caption,
+                        "title": title[:60],
+                        "duration": str(int(max(0, duration_seconds))),
+                    },
+                    files={"audio": (src.name, f, "audio/mpeg")},
+                )
+            if r.status_code == 200:
+                return {"ok": True, "chat_id": target_chat, "method": "bot_api", "size_mb": round(size_mb, 2)}
+            logger.warning("Telegram sendAudio backup failed (%s): %s", r.status_code, r.text[:200])
+            return {"ok": False, "reason": f"http_{r.status_code}"}
+
+    # Large file > 48 MB: use Telethon MTProto (supports up to 2 GB!) if configured
+    api_id_str = (settings.get("telegram_api_id") or "").strip()
+    api_hash = (settings.get("telegram_api_hash") or "").strip()
+    if api_id_str.isdigit() and api_hash:
+        try:
+            from telethon import TelegramClient
+
+            sess_dir = database.DATA_DIR / "uploads" / "tg_sessions"
+            sess_dir.mkdir(parents=True, exist_ok=True)
+            sess_path = str(sess_dir / "bot_backup_mtproto")
+            tc = TelegramClient(sess_path, int(api_id_str), api_hash)
+            await tc.start(bot_token=token)
+            try:
+                peer = int(target_chat) if target_chat.lstrip("-").isdigit() else target_chat
+                await tc.send_file(peer, str(src), caption=caption)
+                return {"ok": True, "chat_id": target_chat, "method": "mtproto", "size_mb": round(size_mb, 2)}
+            finally:
+                await tc.disconnect()
+        except Exception as exc:
+            logger.warning("MTProto large audio backup failed: %s", exc)
+            return {"ok": False, "reason": str(exc)}
+
+    return {"ok": False, "reason": "file_over_48mb_no_mtproto"}

@@ -31,6 +31,24 @@ def _schedule_bg_thread(fn, *args) -> None:
     t.start()
 
 
+def _schedule_telegram_audio_backup(audio_path: str, title: str, duration_seconds: float = 0.0) -> None:
+    """Permanently backs up original recorded/uploaded audio to owner's Telegram Cloud in background."""
+    def _run():
+        try:
+            res = asyncio.run(
+                telegram_bot.backup_audio_to_telegram(
+                    audio_path=audio_path,
+                    title=title,
+                    duration_seconds=duration_seconds,
+                )
+            )
+            if res.get("ok"):
+                logger.info("Permanent Telegram Cloud audio backup OK (%s, %.2f MB)", res.get("method"), float(res.get("size_mb") or 0))
+        except Exception as exc:
+            logger.warning("Telegram Cloud audio backup skipped: %s", exc)
+    _schedule_bg_thread(_run)
+
+
 def _run_live_chunk_worker(meeting_id: str) -> None:
     """Sequentially transcribes pending live chunks in the background so uploads return <0.3s and NEVER drop audio!"""
     try:
@@ -416,6 +434,7 @@ async def api_health():
         "ai_provider": provider,
         "ai_key_configured": has_key,
         "free_mode_ready": True,
+        "asr": ai_engine.get_active_asr_info(settings),
         "telegram": telegram_bot.bot_manager.status(),
         "tunnel": tunnel.tunnel_manager.status(8000),
         "meeting_types": config.MEETING_TYPES,
@@ -716,6 +735,16 @@ def _finalize_meeting_bg(meeting_id: str) -> None:
         if not meeting:
             return
 
+        # Guarantee permanent original audio backup (Server + Telegram Cloud) for every uploaded meeting!
+        try:
+            uploads_dir = database.DATA_DIR / "uploads"
+            audio_processor.ensure_original_backup(uploads_dir, meeting_id, upload_path)
+            if (meeting.get("source") or "") not in ("telegram", "telegram_upload"):
+                est_d = float(meeting.get("duration_seconds") or 0.0) or audio_processor.get_audio_duration(upload_path)
+                _schedule_telegram_audio_backup(upload_path, meeting.get("title") or "សម្លេងបញ្ចូល", est_d)
+        except Exception:
+            pass
+
         # 1. FIRST guarantee ALL recorded live audio chunks are merged & preserved in the Audio Vault!
         chunks = database.get_meeting_chunks(meeting_id)
         if not meeting.get("audio_path") or not Path(str(meeting.get("audio_path") or "")).is_file():
@@ -739,27 +768,69 @@ def _finalize_meeting_bg(meeting_id: str) -> None:
                         duration_seconds=max(float(meeting.get("duration_seconds") or 0), total_d),
                     )
                     logger.info("Preserved full live audio for %s: %s (%.1fs, %d chunks)", meeting_id, merged_path, total_d, len(audio_files))
+                    _schedule_telegram_audio_backup(merged_path, meeting.get("title") or "សម្លេងថតផ្ទាល់", total_d)
                 except Exception as merge_exc:
                     logger.exception("Failed merging live audio chunks for %s: %s", meeting_id, merge_exc)
 
         # 2. Smart transcription of pending chunks:
-        #    - If Pro STT (Soniox / ElevenLabs) or Krama 1,568h is available: ALWAYS transcribe audio for maximum accuracy!
-        #    - If running on Free Cloud (only weak recognize_google) AND browser live captions already captured rich Khmer text,
-        #      preserve those clean live captions instead of polluting them with garbled recognize_google output!
+        #    - If Pro STT (Soniox / ElevenLabs) is configured and full merged audio exists:
+        #      transcribe continuous 10-min segments (ZERO mid-word cuts on rapid speech + full-meeting Speaker Diarization!).
+        #    - Else if Krama 1,568h is available: transcribe pending chunks with Krama Dual-ASR!
+        #    - Else (Basic Free Google Speech on Cloud): preserve clean browser live captions instead of polluting them!
         from app import krama_asr
         eff = config.get_effective_settings()
-        has_strong_asr = bool(
-            (eff.get("soniox_api_key") or "").strip()
-            or (eff.get("elevenlabs_api_key") or "").strip()
-            or krama_asr.is_available()
-        )
+        has_pro_stt = bool((eff.get("soniox_api_key") or "").strip() or (eff.get("elevenlabs_api_key") or "").strip())
+        has_strong_asr = has_pro_stt or krama_asr.is_available()
+
+        meeting_now = database.get_meeting(meeting_id) or meeting
+        merged_audio_now = str(meeting_now.get("audio_path") or "")
+        pro_continuous_done = False
+        if has_pro_stt and merged_audio_now and Path(merged_audio_now).is_file():
+            try:
+                database.update_meeting(
+                    meeting_id,
+                    progress=55,
+                    progress_message="កំពុងស្តាប់សម្លេងដើមពេញលេញដោយម៉ាស៊ីន Pro STT (បំបែកអ្នកនិយាយ & កាត់បន្ថយសម្លេងរំខាន)...",
+                )
+                pro_dir = database.DATA_DIR / "chunks" / meeting_id / "pro_continuous"
+                pro_chunks, _ = audio_processor.split_audio_to_chunks(merged_audio_now, str(pro_dir), segment_seconds=600)
+                if pro_chunks:
+                    database.clear_meeting_chunks(meeting_id)
+                    for pc in pro_chunks:
+                        pcid = database.add_chunk(
+                            meeting_id,
+                            pc["chunk_index"],
+                            pc["file_path"],
+                            start_sec=pc["start_sec"],
+                            duration_sec=pc["duration_sec"],
+                            status="processing",
+                        )
+                        res = ai_engine.transcribe_audio_chunk(
+                            pc["file_path"],
+                            meeting_type=meeting["meeting_type"],
+                            start_sec=pc["start_sec"],
+                            duration_sec=float(pc.get("duration_sec") or 0.0),
+                            is_live=False,
+                        )
+                        database.update_chunk(
+                            pcid,
+                            status="done",
+                            transcript_segments=res["segments"],
+                            chunk_summary=res["chunk_summary"],
+                        )
+                        if res["speakers"]:
+                            database.upsert_speakers(meeting_id, res["speakers"])
+                    pro_continuous_done = True
+            except Exception as pro_exc:
+                logger.warning("Pro continuous live re-transcribe fallback to per-chunk: %s", pro_exc)
+
         live_text_chars = sum(
             len(str(seg.get("text", "")).strip())
             for ch in chunks if ch["chunk_index"] < 0
             for seg in (ch.get("transcript_segments") or [])
             if isinstance(seg, dict)
         )
-        pending_chunks = [
+        pending_chunks = [] if pro_continuous_done else [
             ch for ch in chunks
             if ch["chunk_index"] >= 0 and ch["status"] != "done" and Path(ch["file_path"]).exists()
         ]
@@ -886,6 +957,16 @@ def _process_uploaded_audio_bg(meeting_id: str, upload_path: str) -> None:
         meeting = database.get_meeting(meeting_id)
         if not meeting:
             return
+
+        # Guarantee permanent original audio backup (Server + Telegram Cloud) for every uploaded meeting!
+        try:
+            uploads_dir = database.DATA_DIR / "uploads"
+            audio_processor.ensure_original_backup(uploads_dir, meeting_id, upload_path)
+            if (meeting.get("source") or "") not in ("telegram", "telegram_upload"):
+                est_d = float(meeting.get("duration_seconds") or 0.0) or audio_processor.get_audio_duration(upload_path)
+                _schedule_telegram_audio_backup(upload_path, meeting.get("title") or "សម្លេងបញ្ចូល", est_d)
+        except Exception:
+            pass
 
         # Smart Auto-Resume: reuse already-split chunks & completed transcripts if resuming!
         existing_db_chunks = [c for c in database.get_meeting_chunks(meeting_id) if c["chunk_index"] >= 0]

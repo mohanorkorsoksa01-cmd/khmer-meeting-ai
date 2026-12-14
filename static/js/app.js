@@ -276,12 +276,14 @@ async function loadHealth() {
     if (h.speaker_roles) STATE.speakerRoles = h.speaker_roles;
 
     const stAi = document.getElementById('stAi');
-    if (h.ai_key_configured) {
-      stAi.className = 'pill pill-ok';
-      stAi.textContent = h.ai_provider === 'gemini' ? 'Gemini Pro' : 'OpenAI Pro';
-    } else {
-      stAi.className = 'pill pill-ok';
-      stAi.textContent = 'ម៉ាស៊ីនឥតគិតថ្លៃ';
+    if (h.asr && stAi) {
+      stAi.className = h.asr.tier === 'pro' ? 'pill pill-ok' : 'pill pill-warn';
+      stAi.textContent = h.asr.tier === 'pro' ? h.asr.label_km.replace('Pro: ', '') : (h.asr.tier === 'offline' ? 'Krama Offline' : 'Basic Free');
+      renderAsrBanner('liveAsrBanner', h.asr);
+      renderAsrBanner('uploadAsrBanner', h.asr);
+    } else if (stAi) {
+      stAi.className = h.ai_key_configured ? 'pill pill-ok' : 'pill pill-warn';
+      stAi.textContent = h.ai_key_configured ? (h.ai_provider === 'gemini' ? 'Gemini' : 'OpenAI') : 'Basic Free';
     }
 
     const stTg = document.getElementById('stTg');
@@ -635,7 +637,7 @@ async function startLiveRecording() {
     document.getElementById('btnPinMoment').style.display = 'inline-flex';
     document.getElementById('btnFlushChunk').style.display = 'inline-flex';
     document.getElementById('btnStopRec').style.display = 'inline-flex';
-    document.getElementById('liveInterimBox').textContent = '🔒 កំពុងស្តាប់សម្លេងខ្មែរ & អង់គ្លេស (Acoustic Lock ON — ការពារ ១០០% មិនឱ្យ AI ប្រឌិតពាក្យខុសពីសម្លេងដើម)...';
+    document.getElementById('liveInterimBox').textContent = '🎙️ កំពុងថតសម្លេង... រក្សាទុកសម្លេងដើមស្វ័យប្រវត្តិទាំងក្នុងឧបករណ៍ + Server + Telegram Cloud!';
     document.getElementById('liveTranscriptFeed').innerHTML =
       '<div style="color:var(--muted);font-size:13px;text-align:center;padding:24px;">🎙️ កំពុងស្តាប់សម្លេង... អត្ថបទខ្មែរ-អង់គ្លេសនឹងលោតឡើងដោយស្វ័យប្រវត្តិ (បងអាចផ្អាកពេលសម្រាក ឬចម្លងបានភ្លាមៗដោយមិនបាត់អក្សរឡើយ!)</div>';
     updateLiveSegCount();
@@ -836,6 +838,7 @@ function beginNextRecorderCycle() {
       STATE.fullSessionBlobs.push(blob);
       const dlAudBtn = document.getElementById('btnDownloadLiveAudio');
       if (dlAudBtn) dlAudBtn.style.display = 'inline-flex';
+      persistLiveAudioToLocalVault();
     }
     if (blob.size > 500 && STATE.liveMeetingId) {
       const p = uploadLiveChunkBlob(STATE.liveMeetingId, thisChunkIdx, thisStartSec, durSec, blob);
@@ -1326,7 +1329,7 @@ function startWaveformVisualizer(stream) {
       if (pill && !STATE.isPaused) {
         if (avg >= 18) {
           pill.className = 'pill pill-ok';
-          pill.textContent = '🟢 សម្លេងច្បាស់ល្អ';
+          pill.textContent = '🟢 សញ្ញាមីក្រូហ្វូនល្អ';
         } else if (avg >= 5) {
           pill.className = 'pill pill-warn';
           pill.textContent = '🟡 សម្លេងស្រាល — អាចខិតមីក្រូជិតបន្តិច';
@@ -2237,6 +2240,7 @@ function openAudioStudioForCurrent() {
 }
 
 async function loadAudioStudio() {
+  renderLocalAudioVault();
   const listEl = document.getElementById('studioVaultList');
   if (listEl) listEl.innerHTML = '<div style="padding:20px;color:var(--muted);text-align:center;">⏳ កំពុងផ្ទុកឃ្លាំងសម្លេង...</div>';
   try {
@@ -2285,6 +2289,7 @@ function renderStudioVaultList() {
         </div>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
           ${bkBadge}
+          <a class="btn btn-outline btn-sm" href="/api/meetings/${r.id}/audio" download="${escapeHtml(r.title || 'recording')}.mp3" onclick="event.stopPropagation();">⬇️ ទាញយក</a>
           <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();selectStudioRecording('${r.id}')">🎛️ បើកកាត់ត</button>
           <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();openMeetingDetail('${r.id}')">📄 របាយការណ៍</button>
         </div>
@@ -2632,4 +2637,169 @@ async function sendStudioAudioToTelegram() {
     if (stEl) stEl.textContent = '❌ ' + e.message;
     showToast('❌ ' + e.message, 5000);
   }
+}
+
+// ==============================================================================
+// HONEST ACTIVE SPEECH ENGINE BANNER + PERSISTENT INDEXEDDB AUDIO SAFE VAULT
+// ==============================================================================
+
+function renderAsrBanner(elId, asr) {
+  const el = document.getElementById(elId);
+  if (!el || !asr) return;
+  el.style.display = 'block';
+  if (asr.tier === 'pro') {
+    el.style.background = '#f0fdf4';
+    el.style.borderColor = '#86efac';
+    el.style.color = '#14532d';
+    el.innerHTML = `<strong>🟢 ម៉ាស៊ីនស្តាប់សម្លេងសកម្ម៖ ${escapeHtml(asr.label_km)}</strong> — បើក Far-Field Boost + កាត់សម្លេងរំខាន + បម្រុងទុកសម្លេងដើមស្វ័យប្រវត្តិចូល Telegram Cloud &amp; ឧបករណ៍!`;
+  } else if (asr.tier === 'offline') {
+    el.style.background = '#fffbeb';
+    el.style.borderColor = '#fcd34d';
+    el.style.color = '#78350f';
+    el.innerHTML = `<strong>🟡 ម៉ាស៊ីនស្តាប់សម្លេងសកម្ម៖ ${escapeHtml(asr.label_km)}</strong><div style="margin-top:3px;font-size:12px;">${escapeHtml(asr.warning_km)}</div>`;
+  } else {
+    el.style.background = '#fef2f2';
+    el.style.borderColor = '#fca5a5';
+    el.style.color = '#991b1b';
+    el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <div><strong>🔴 ម៉ាស៊ីនស្តាប់សម្លេងសកម្ម៖ ${escapeHtml(asr.label_km)}</strong><div style="margin-top:2px;font-size:12px;">${escapeHtml(asr.warning_km)}</div></div>
+      <button class="btn btn-primary btn-sm" onclick="switchView('settings')">⚙️ ដាក់ ElevenLabs / Soniox Key</button>
+    </div>`;
+  }
+}
+
+const LOCAL_AUDIO_DB = 'khmer_meeting_audio_vault_v1';
+const LOCAL_AUDIO_STORE = 'recordings';
+
+function _openLocalAudioDB() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('No IndexedDB'));
+    const req = indexedDB.open(LOCAL_AUDIO_DB, 1);
+    req.onupgradeneeded = (ev) => {
+      const db = ev.target.result;
+      if (!db.objectStoreNames.contains(LOCAL_AUDIO_STORE)) {
+        db.createObjectStore(LOCAL_AUDIO_STORE, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function persistLiveAudioToLocalVault() {
+  try {
+    const blobs = STATE.fullSessionBlobs || [];
+    if (!blobs.length || !STATE.liveMeetingId) return;
+    const mime = blobs[0].type || 'audio/webm';
+    const fullBlob = new Blob(blobs, { type: mime });
+    const title = (document.getElementById('liveTitle')?.value || '').trim() || `សម្លេងថតផ្ទាល់ (${new Date().toLocaleString('km-KH')})`;
+    const db = await _openLocalAudioDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(LOCAL_AUDIO_STORE, 'readwrite');
+      tx.objectStore(LOCAL_AUDIO_STORE).put({
+        id: STATE.liveMeetingId,
+        title,
+        createdAt: new Date().toISOString(),
+        durationSec: getActiveElapsedSec(),
+        sizeBytes: fullBlob.size,
+        mimeType: mime,
+        blob: fullBlob,
+      });
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch (e) {}
+}
+
+async function renderLocalAudioVault() {
+  const wrap = document.getElementById('localAudioVaultList');
+  if (!wrap) return;
+  try {
+    const db = await _openLocalAudioDB();
+    const items = await new Promise((resolve, reject) => {
+      const tx = db.transaction(LOCAL_AUDIO_STORE, 'readonly');
+      const req = tx.objectStore(LOCAL_AUDIO_STORE).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    if (!items.length) {
+      wrap.innerHTML = '<div style="padding:14px;text-align:center;color:var(--muted);">💾 មិនទាន់មានសម្លេងថតទុកក្នុងឧបករណ៍នេះនៅឡើយទេ — រាល់ការថតសម្លេងផ្ទាល់នឹងត្រូវរក្សាទុកអចិន្ត្រៃយ៍នៅទីនេះដោយស្វ័យប្រវត្តិ!</div>';
+      return;
+    }
+    wrap.innerHTML = items.map((it) => {
+      const mb = ((it.sizeBytes || (it.blob && it.blob.size) || 0) / (1024 * 1024)).toFixed(2);
+      const dt = (it.createdAt || '').slice(0, 16).replace('T', ' ');
+      return `<div class="meeting-item" style="cursor:default;">
+        <div>
+          <div style="font-weight:700;color:var(--navy);font-size:13.5px;">💾 ${escapeHtml(it.title || 'សម្លេងថតផ្ទាល់')}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px;">📅 ${escapeHtml(dt)} • ⏱️ ${formatHMS(it.durationSec || 0)} • ទំហំ ${mb} MB</div>
+          <div id="localPlayer_${escapeHtml(it.id)}" style="margin-top:6px;"></div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="playLocalVaultItem('${escapeHtml(it.id)}')">▶️ ស្តាប់</button>
+          <button class="btn btn-gold btn-sm" onclick="downloadLocalVaultItem('${escapeHtml(it.id)}')">⬇️ ទាញយក</button>
+          <button class="btn btn-outline btn-sm" onclick="deleteLocalVaultItem('${escapeHtml(it.id)}')">🗑️</button>
+        </div>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    wrap.innerHTML = '<div style="padding:10px;color:var(--muted);">Browser នេះមិនគាំទ្រ IndexedDB — សូមប្រើប៊ូតុង «ទាញយកសម្លេងដើម» ឬមើលក្នុង Telegram Bot!</div>';
+  }
+}
+
+async function _getLocalVaultItem(id) {
+  const db = await _openLocalAudioDB();
+  const item = await new Promise((resolve, reject) => {
+    const tx = db.transaction(LOCAL_AUDIO_STORE, 'readonly');
+    const req = tx.objectStore(LOCAL_AUDIO_STORE).get(id);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  db.close();
+  return item;
+}
+
+async function playLocalVaultItem(id) {
+  try {
+    const it = await _getLocalVaultItem(id);
+    if (!it || !it.blob) return showToast('⚠️ រកមិនឃើញឯកសារសម្លេង!');
+    const box = document.getElementById(`localPlayer_${id}`);
+    if (!box) return;
+    const url = URL.createObjectURL(it.blob);
+    box.innerHTML = `<audio controls autoplay src="${url}" style="width:100%;max-width:420px;height:36px;"></audio>`;
+  } catch (e) { showToast('❌ ' + e.message); }
+}
+
+async function downloadLocalVaultItem(id) {
+  try {
+    const it = await _getLocalVaultItem(id);
+    if (!it || !it.blob) return showToast('⚠️ រកមិនឃើញឯកសារសម្លេង!');
+    const ext = (it.mimeType || '').includes('mp4') ? 'm4a' : ((it.mimeType || '').includes('ogg') ? 'ogg' : 'webm');
+    const url = URL.createObjectURL(it.blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(it.title || 'Recording').replace(/[\\/:*?"<>|]+/g, '_')}.${ext}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    showToast('⬇️ កំពុងទាញយកសម្លេងដើម...');
+  } catch (e) { showToast('❌ ' + e.message); }
+}
+
+async function deleteLocalVaultItem(id) {
+  if (!confirm('តើបងចង់លុបសម្លេង Backup នេះចេញពីឧបករណ៍នេះមែនទេ?')) return;
+  try {
+    const db = await _openLocalAudioDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(LOCAL_AUDIO_STORE, 'readwrite');
+      tx.objectStore(LOCAL_AUDIO_STORE).delete(id);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    renderLocalAudioVault();
+    showToast('🗑️ បានលុបរួចរាល់!');
+  } catch (e) { showToast('❌ ' + e.message); }
 }
